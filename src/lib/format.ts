@@ -47,6 +47,13 @@ export function timeOfDay(ts: number): string {
   return `${h % 12 || 12}:${pad(d.getMinutes())} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
+/** 10:42:15 AM — precise clock time for "ends at" labels. */
+export function timeWithSeconds(ts: number): string {
+  const d = new Date(ts);
+  const h = d.getHours();
+  return `${h % 12 || 12}:${pad(d.getMinutes())}:${pad(d.getSeconds())} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
 export function hm(hour: number, minute: number): string {
   return `${hour % 12 || 12}:${pad(minute)} ${hour < 12 ? 'AM' : 'PM'}`;
 }

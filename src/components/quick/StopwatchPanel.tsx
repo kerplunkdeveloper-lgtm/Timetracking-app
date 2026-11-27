@@ -91,7 +91,7 @@ export function StopwatchPanel() {
     const lines = laps
       .map((t, i) => `Lap ${laps.length - i}: ${stopwatch(t - (laps[i + 1] ?? 0))}  (${stopwatch(t)})`)
       .reverse();
-    Share.share({ message: `BXC Track stopwatch — ${stopwatch(elapsed)}\n${lines.join('\n')}` }).catch(() => {});
+    Share.share({ message: `Timera stopwatch — ${stopwatch(elapsed)}\n${lines.join('\n')}` }).catch(() => {});
   };
 
   const splits = laps.map((t, i) => t - (laps[i + 1] ?? 0));

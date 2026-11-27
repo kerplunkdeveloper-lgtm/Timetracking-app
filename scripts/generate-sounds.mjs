@@ -469,4 +469,29 @@ make('clock_metronome_tock', 0.14, (b) => addVoice(b, 0, 0.12, metronomeTick(880
 make('clock_pulse_tick', 0.18, (b) => addVoice(b, 0, 0.16, pulseTick(660)), { verb: 0.1, room: 0.4, peak: -4 });
 make('clock_pulse_tock', 0.18, (b) => addVoice(b, 0, 0.16, pulseTick(550)), { verb: 0.1, room: 0.4, peak: -4 });
 
+// ===== Tab bar bubble "bloop" =====
+// A soft water droplet: pure sine with a gentle upward glide (Minnaert
+// resonance), slow-ish attack so there is no click, low-passed for warmth and
+// mastered quietly. One pentatonic pitch per tab gives the bar a calm scale.
+function bubble(f0, amp = 1) {
+  let phase = 0;
+  return lowpass((t) => {
+    const f = f0 * (1 + 0.7 * (1 - Math.exp(-t / 0.03)));
+    phase += (TAU * f) / SR;
+    const env = Math.min(1, t / 0.005) ** 2 * Math.exp(-t / 0.05);
+    return amp * env * Math.sin(phase);
+  }, 2600);
+}
+[392, 440, 494, 587].forEach((f, i) =>
+  make(
+    `ui_bubble_${i + 1}`,
+    0.22,
+    (b) => {
+      addVoice(b, 0, 0.18, bubble(f));
+      addVoice(b, 0.035, 0.1, bubble(f * 1.5, 0.12));
+    },
+    { verb: 0.18, room: 0.5, peak: -9 },
+  ),
+);
+
 console.log('Done.');

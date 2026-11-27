@@ -3,12 +3,16 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import { IntroSplash } from '@/components/IntroSplash';
 import { ToastHost } from '@/components/Toast';
+import { UpdateHost } from '@/components/UpdatePrompt';
 import { configureAudio, warmUp } from '@/services/audio';
 import { initNotifications } from '@/services/notifications';
+import { syncSilentlyWhenReady } from '@/store/achievements';
+import { useHistory } from '@/store/history';
 import { useSettings } from '@/store/settings';
 import { useTimers } from '@/store/timers';
 import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
@@ -43,6 +47,9 @@ function Navigator() {
         <Stack.Screen name="run" options={{ presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false }} />
         <Stack.Screen name="summary" options={{ presentation: 'fullScreenModal', animation: 'fade_from_bottom', gestureEnabled: false }} />
         <Stack.Screen name="reminders" />
+        <Stack.Screen name="achievements" />
+        <Stack.Screen name="legal/[doc]" />
+        <Stack.Screen name="profile" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="sound-settings" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="onboarding" options={{ animation: 'fade', gestureEnabled: false }} />
       </Stack>
@@ -57,11 +64,15 @@ export default function RootLayout() {
   useEffect(() => {
     initNotifications();
     useTimers.getState().ensureSeeded();
+    return syncSilentlyWhenReady();
   }, []);
 
   useEffect(() => {
     if (loaded || error) SplashScreen.hideAsync().catch(() => {});
   }, [loaded, error]);
+
+  const storesReady = useStoresReady();
+  const [introDone, setIntroDone] = useState(false);
 
   if (!loaded && !error) return null;
 
@@ -70,6 +81,28 @@ export default function RootLayout() {
       <ThemeProvider>
         <Navigator />
       </ThemeProvider>
+      {/* Animated Timera intro on every cold start; the app loads underneath it. */}
+      {!introDone && <IntroSplash ready={storesReady} onDone={() => setIntroDone(true)} />}
+      {/* Checks GitHub Releases / EAS Update once the intro is gone. */}
+      <ThemeProvider>
+        <UpdateHost enabled={introDone} />
+      </ThemeProvider>
     </GestureHandlerRootView>
   );
+}
+
+/** True once persisted settings, timers and history have loaded from storage. */
+function useStoresReady() {
+  const stores = [useSettings, useTimers, useHistory];
+  const check = () => stores.every((st) => st.persist.hasHydrated());
+  const [ready, setReady] = useState(check);
+  useEffect(() => {
+    if (ready) return;
+    const update = () => setReady(check());
+    const unsubs = stores.map((st) => st.persist.onFinishHydration(update));
+    update();
+    return () => unsubs.forEach((u) => u());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return ready;
 }

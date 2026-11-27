@@ -1,4 +1,4 @@
-import type { AccentKey, PhaseKind } from '@/types';
+import type { AccentKey, AppAccentKey, PhaseKind } from '@/types';
 
 export interface Accent {
   key: AccentKey;
@@ -12,6 +12,7 @@ export interface Accent {
 
 export const ACCENTS: Record<AccentKey, Accent> = {
   ember: { key: 'ember', name: 'Ember', base: '#FF5A36', gradient: ['#FFA53A', '#FF2E74'], on: '#FFFFFF' },
+  neon: { key: 'neon', name: 'Neon', base: '#B6FF3B', gradient: ['#E6FF5C', '#3DFF8A'], on: '#0B0B10' },
   volt: { key: 'volt', name: 'Volt', base: '#B8F02E', gradient: ['#E4FF5C', '#5BE36A'], on: '#0B0B10' },
   ocean: { key: 'ocean', name: 'Ocean', base: '#3DA9FC', gradient: ['#5EE7F2', '#3A6BFF'], on: '#FFFFFF' },
   orchid: { key: 'orchid', name: 'Orchid', base: '#A86BFF', gradient: ['#D88BFF', '#6B5BFF'], on: '#FFFFFF' },
@@ -21,6 +22,20 @@ export const ACCENTS: Record<AccentKey, Accent> = {
 };
 
 export const ACCENT_KEYS = Object.keys(ACCENTS) as AccentKey[];
+
+/** Accents selectable for the whole app. */
+export const APP_ACCENTS: AppAccentKey[] = ['ember', 'neon'];
+
+/**
+ * Neon lime glows on dark backgrounds but is unreadable as text on white, so
+ * light mode uses a deeper electric green with the same vivid gradient.
+ */
+const NEON_ON_LIGHT: Accent = { key: 'neon', name: 'Neon', base: '#16B84E', gradient: ['#B6FF3B', '#16C964'], on: '#0B0B10' };
+
+export function appAccent(key: AppAccentKey, dark: boolean): Accent {
+  if (key === 'neon' && !dark) return NEON_ON_LIGHT;
+  return ACCENTS[key] ?? ACCENTS.ember;
+}
 
 export interface Colors {
   bg: string;

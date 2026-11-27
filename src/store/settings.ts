@@ -3,7 +3,8 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import type { SoundId, TickStyle } from '@/services/soundLibrary';
-import type { Reminder, ThemeMode } from '@/types';
+import type { VoiceLang } from '@/services/voice';
+import type { AppAccentKey, Reminder, ThemeMode } from '@/types';
 
 /** Everything on the Sound Settings screen. */
 export interface SoundSettings {
@@ -12,6 +13,8 @@ export interface SoundSettings {
   /** Default sound played when an interval starts / rests / finishes. */
   intervalSound: SoundId;
   voiceEnabled: boolean;
+  /** Voice coach language. */
+  voiceLang: VoiceLang;
   voiceCountdown: boolean;
   voiceTenSec: boolean;
   halfwayAlert: boolean;
@@ -28,12 +31,16 @@ export interface SoundSettings {
   haptics: boolean;
   /** Duck other audio (music) instead of pausing it. */
   mixWithMusic: boolean;
+  /** Bubble sound when switching tabs. */
+  uiSounds: boolean;
+  uiVolume: number;
 }
 
 export const SOUND_DEFAULTS: SoundSettings = {
   volume: 0.9,
   intervalSound: 'studio',
   voiceEnabled: true,
+  voiceLang: 'en',
   voiceCountdown: true,
   voiceTenSec: true,
   halfwayAlert: true,
@@ -47,16 +54,21 @@ export const SOUND_DEFAULTS: SoundSettings = {
   intervalVolume: 1,
   haptics: true,
   mixWithMusic: true,
+  uiSounds: true,
+  uiVolume: 0.4,
 };
 
 type Actions = 'set' | 'patch' | 'resetSounds' | 'upsertReminder' | 'removeReminder';
 
 export interface SettingsState extends SoundSettings {
   themeMode: ThemeMode;
+  accent: AppAccentKey;
   /** Global mute toggled from the workout screen. */
   soundsEnabled: boolean;
   keepAwake: boolean;
   backgroundAlerts: boolean;
+  /** Ongoing lock-screen notification with Pause / Skip / End while a workout runs. */
+  liveTimer: boolean;
   bodyWeightKg: number;
   weeklyGoalMinutes: number;
   reminders: Reminder[];
@@ -75,9 +87,11 @@ export const useSettings = create<SettingsState>()(
     (set) => ({
       ...SOUND_DEFAULTS,
       themeMode: 'system',
+      accent: 'ember',
       soundsEnabled: true,
       keepAwake: true,
       backgroundAlerts: true,
+      liveTimer: true,
       bodyWeightKg: 70,
       weeklyGoalMinutes: 150,
       reminders: [],

@@ -1,3 +1,4 @@
+import { Exo2_800ExtraBold_Italic } from '@expo-google-fonts/exo-2';
 import {
   Oswald_300Light,
   Oswald_400Regular,
@@ -12,6 +13,7 @@ export const FONT_ASSETS = {
   Oswald_500Medium,
   Oswald_600SemiBold,
   Oswald_700Bold,
+  Exo2_800ExtraBold_Italic,
 };
 
 export const fonts = {
@@ -23,6 +25,8 @@ export const fonts = {
   heavy: 'Oswald_700Bold',
   /** Big condensed numerals / titles on the workout screen. */
   poster: 'Oswald_700Bold',
+  /** Timera wordmark (intro animation). */
+  brand: 'Exo2_800ExtraBold_Italic',
 } as const;
 
 // Oswald is a tall condensed face: generous line heights avoid clipped ascenders

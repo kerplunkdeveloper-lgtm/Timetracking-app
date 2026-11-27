@@ -1,27 +1,32 @@
 import { Ionicons } from '@expo/vector-icons';
-import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { Alert, Share, StyleSheet, View } from 'react-native';
 
+import { Avatar } from '@/components/Avatar';
+import { CreditsCard } from '@/components/CreditsCard';
 import { Screen } from '@/components/Screen';
+import { checkForUpdatesManually } from '@/components/UpdatePrompt';
 import { Stepper } from '@/components/Stepper';
 import { toast } from '@/components/Toast';
-import { Card, Row, Section, Segmented, T, Toggle } from '@/components/ui';
+import { Card, PressableScale, Row, Section, Segmented, T, Toggle } from '@/components/ui';
 import { hm } from '@/lib/format';
 import { seedTimers } from '@/lib/presets';
+import { currentVersion } from '@/services/appUpdate';
 import { haptic } from '@/services/haptics';
 import { soundById } from '@/services/soundLibrary';
 import { ensurePermission, sendTestNotification } from '@/services/notifications';
 import { useHistory } from '@/store/history';
+import { useProfile } from '@/store/profile';
 import { useSettings } from '@/store/settings';
 import { useTimers } from '@/store/timers';
-import { ACCENTS } from '@/theme/palette';
+import { alpha, APP_ACCENTS, appAccent } from '@/theme/palette';
 import { useTheme } from '@/theme/ThemeProvider';
 import type { ThemeMode } from '@/types';
 
 export default function SettingsScreen() {
-  const { c } = useTheme();
+  const { c, dark } = useTheme();
+  const profileName = useProfile((p) => p.name);
   const s = useSettings();
   const sessions = useHistory((h) => h.sessions);
   const nextReminder = s.reminders.filter((r) => r.enabled)[0];
@@ -36,13 +41,23 @@ export default function SettingsScreen() {
 
   const exportData = () => {
     Share.share({
-      title: 'BXC Track export',
-      message: JSON.stringify({ app: 'BXC Track', exportedAt: new Date().toISOString(), timers: useTimers.getState().timers, sessions }, null, 2),
+      title: 'Timera export',
+      message: JSON.stringify({ app: 'Timera', profile: { name: useProfile.getState().name }, exportedAt: new Date().toISOString(), timers: useTimers.getState().timers, sessions }, null, 2),
     }).catch(() => {});
   };
 
   return (
     <Screen eyebrow="Make it yours" title="Settings">
+      {/* Profile */}
+      <PressableScale onPress={() => router.push('/profile')} scaleTo={0.98} style={[styles.profile, { backgroundColor: c.surface, borderColor: c.border }]}>
+        <Avatar size={60} ring />
+        <View style={{ flex: 1 }}>
+          <T variant="heading" numberOfLines={1}>{profileName || 'Set up your profile'}</T>
+          <T variant="caption" muted>{profileName ? 'Edit name & photo' : 'Add your name and a photo'}</T>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={c.textFaint} />
+      </PressableScale>
+
       {/* Appearance */}
       <Section title="Appearance">
         <Card>
@@ -57,12 +72,26 @@ export default function SettingsScreen() {
           />
           <T variant="caption" muted style={{ marginTop: 16, marginBottom: 10 }}>Accent color</T>
           <View style={styles.accentRow}>
-            <View style={[styles.swatchRing, { borderColor: ACCENTS.ember.base }]}>
-              <LinearGradient colors={ACCENTS.ember.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.swatch}>
-                <Ionicons name="checkmark" size={16} color={ACCENTS.ember.on} />
-              </LinearGradient>
-            </View>
-            <T variant="bodyStrong" color={ACCENTS.ember.base}>{ACCENTS.ember.name}</T>
+            {APP_ACCENTS.map((k) => {
+              const a = appAccent(k, dark);
+              const active = s.accent === k;
+              return (
+                <PressableScale
+                  key={k}
+                  scaleTo={0.94}
+                  accessibilityLabel={`${a.name} accent`}
+                  onPress={() => s.set('accent', k)}
+                  style={[styles.accentCard, { borderColor: active ? a.base : c.border, backgroundColor: active ? alpha(a.base, dark ? 0.12 : 0.08) : c.surfaceAlt }]}
+                >
+                  <View style={[styles.swatchRing, { borderColor: active ? a.base : 'transparent' }]}>
+                    <LinearGradient colors={a.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.swatch}>
+                      {active && <Ionicons name="checkmark" size={16} color={a.on} />}
+                    </LinearGradient>
+                  </View>
+                  <T variant="bodyStrong" color={active ? a.base : c.text}>{a.name}</T>
+                </PressableScale>
+              );
+            })}
           </View>
         </Card>
       </Section>
@@ -85,6 +114,23 @@ export default function SettingsScreen() {
         <Card padded={false} style={{ paddingHorizontal: 16 }}>
           <Row icon="sunny" title="Keep screen awake" right={<Toggle value={s.keepAwake} onChange={(v) => s.set('keepAwake', v)} />} />
           <Row icon="notifications" title="Background cues" subtitle="Notifications when the app is closed or locked" right={<Toggle value={s.backgroundAlerts} onChange={setBackgroundAlerts} />} />
+          <Row
+            icon="phone-portrait"
+            title="Lock-screen timer"
+            subtitle="Live workout card with Pause, Skip & End"
+            right={
+              <Toggle
+                value={s.liveTimer}
+                onChange={async (v) => {
+                  if (v && !(await ensurePermission())) {
+                    toast({ message: 'Allow notifications to show the lock-screen timer', icon: 'notifications-off' });
+                    return;
+                  }
+                  s.set('liveTimer', v);
+                }}
+              />
+            }
+          />
           <Row icon="flag" title="Weekly goal" subtitle="Active minutes" right={<Stepper value={s.weeklyGoalMinutes} onChange={(v) => s.set('weeklyGoalMinutes', v)} min={30} max={1200} step={10} />} />
           <Row icon="body" title="Body weight" subtitle="For calorie estimates" last right={<Stepper value={s.bodyWeightKg} onChange={(v) => s.set('bodyWeightKg', v)} min={30} max={200} suffix="kg" />} />
         </Card>
@@ -105,7 +151,7 @@ export default function SettingsScreen() {
             last
             onPress={async () => {
               if (!(await ensurePermission())) {
-                toast({ message: 'Notifications are disabled for BXC Track', icon: 'notifications-off' });
+                toast({ message: 'Notifications are disabled for Timera', icon: 'notifications-off' });
                 return;
               }
               await sendTestNotification();
@@ -155,16 +201,24 @@ export default function SettingsScreen() {
         </Card>
       </Section>
 
-      <View style={{ alignItems: 'center', marginTop: 8, gap: 4 }}>
-        <T variant="bodyStrong" muted>BXC Track</T>
-        <T variant="caption" faint>Version {Constants.expoConfig?.version ?? '1.0.0'}</T>
-      </View>
+      {/* About */}
+      <Section title="About">
+        <Card padded={false} style={{ paddingHorizontal: 16 }}>
+          <Row icon="shield-checkmark" title="Privacy Policy" subtitle="Your workouts stay on your phone" onPress={() => router.push({ pathname: '/legal/[doc]', params: { doc: 'privacy' } })} />
+          <Row icon="document-text" title="Terms of Use" subtitle="Rules, safety & disclaimers" onPress={() => router.push({ pathname: '/legal/[doc]', params: { doc: 'terms' } })} />
+          <Row icon="cloud-download" title="Check for updates" subtitle={`You have v${currentVersion()}`} last onPress={checkForUpdatesManually} />
+        </Card>
+      </Section>
+
+      <CreditsCard />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  accentRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  profile: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14, borderRadius: 24, borderWidth: StyleSheet.hairlineWidth, marginBottom: 22 },
+  accentRow: { flexDirection: 'row', gap: 10 },
+  accentCard: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 18, borderWidth: 1.5 },
   swatchRing: { padding: 3, borderRadius: 24, borderWidth: 2 },
   swatch: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
 });

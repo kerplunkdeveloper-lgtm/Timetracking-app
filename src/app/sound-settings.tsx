@@ -11,9 +11,10 @@ import { BottomSheet } from '@/components/BottomSheet';
 import { Slider } from '@/components/Slider';
 import { toast } from '@/components/Toast';
 import { IconButton, PressableScale, T, Toggle } from '@/components/ui';
-import { configureAudio, previewClockTick, previewCue, previewVoice, warmUp } from '@/services/audio';
+import { configureAudio, previewClockTick, previewCue, previewTabBubble, previewVoice, warmUp } from '@/services/audio';
 import { haptic } from '@/services/haptics';
 import { INTERVAL_SOUNDS, SOUND_CATEGORIES, type SoundId, soundById, TICK_STYLES } from '@/services/soundLibrary';
+import { isLanguageAvailable, langInfo, VOICE_LANGS } from '@/services/voice';
 import { SOUND_DEFAULTS, type SoundSettings, useSettings } from '@/store/settings';
 import { alpha } from '@/theme/palette';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -69,6 +70,16 @@ export default function SoundSettingsScreen() {
 
   const voiceOff = !draft.voiceEnabled;
 
+  // Warn when the chosen voice language has no installed voice on this device.
+  const [langMissing, setLangMissing] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    isLanguageAvailable(draft.voiceLang).then((ok) => alive && setLangMissing(!ok));
+    return () => {
+      alive = false;
+    };
+  }, [draft.voiceLang]);
+
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       {/* Header */}
@@ -116,6 +127,36 @@ export default function SoundSettingsScreen() {
           {/* Voice */}
           <ToggleRow title="Voice assist" value={draft.voiceEnabled} onChange={(voiceEnabled) => up({ voiceEnabled })} />
           <View style={{ opacity: voiceOff ? 0.4 : 1 }} pointerEvents={voiceOff ? 'none' : 'auto'}>
+            <View style={styles.langRow}>
+              {VOICE_LANGS.map((l) => {
+                const active = draft.voiceLang === l.id;
+                return (
+                  <PressableScale
+                    key={l.id}
+                    scaleTo={0.94}
+                    onPress={() => {
+                      up({ voiceLang: l.id });
+                      previewVoice(l.sample, { ...draft, voiceLang: l.id });
+                    }}
+                    style={[
+                      styles.langChip,
+                      { backgroundColor: active ? alpha(accent.base, dark ? 0.16 : 0.1) : c.surfaceAlt, borderColor: active ? accent.base : 'transparent' },
+                    ]}
+                  >
+                    <Text style={[styles.langNative, { color: active ? accent.base : c.text }]}>{l.native}</Text>
+                    <T variant="caption" muted style={{ fontSize: 11 }}>{l.name}</T>
+                  </PressableScale>
+                );
+              })}
+            </View>
+            {langMissing && (
+              <Animated.View entering={FadeIn} style={[styles.langWarn, { backgroundColor: alpha('#F5B83D', 0.14) }]}>
+                <Ionicons name="information-circle" size={16} color="#F5B83D" />
+                <T variant="caption" style={{ flex: 1 }} color={c.text}>
+                  {langInfo(draft.voiceLang).name} voice isn’t installed on this phone. Add it in your phone’s Settings → Text-to-speech (Google Speech Services → Install voice data).
+                </T>
+              </Animated.View>
+            )}
             <ToggleRow sub title="3-2-1 countdown" value={draft.voiceCountdown} onChange={(voiceCountdown) => up({ voiceCountdown })} />
             <ToggleRow sub title="10 sec left" value={draft.voiceTenSec} onChange={(voiceTenSec) => up({ voiceTenSec })} />
             <ToggleRow sub title="Half way" value={draft.halfwayAlert} onChange={(halfwayAlert) => up({ halfwayAlert })} />
@@ -125,7 +166,7 @@ export default function SoundSettingsScreen() {
                 value={draft.voiceVolume}
                 disabled={voiceOff}
                 onChange={(voiceVolume) => up({ voiceVolume })}
-                onCommit={(voiceVolume) => previewVoice('Round three. Go!', { ...draft, voiceVolume })}
+                onCommit={(voiceVolume) => previewVoice(langInfo(draft.voiceLang).sample, { ...draft, voiceVolume })}
               />
             </View>
           </View>
@@ -188,6 +229,24 @@ export default function SoundSettingsScreen() {
           />
           <Divider />
           <ToggleRow title="Ducking" hint="Lower your music during cues instead of pausing it" value={draft.mixWithMusic} onChange={(mixWithMusic) => up({ mixWithMusic })} />
+          <Divider />
+          <ToggleRow
+            title="Tab sounds"
+            hint="Soft bubble when switching tabs"
+            value={draft.uiSounds}
+            onChange={(uiSounds) => {
+              up({ uiSounds });
+              if (uiSounds) previewTabBubble(draft);
+            }}
+          />
+          <View style={styles.subSlider}>
+            <Slider
+              value={draft.uiVolume}
+              disabled={!draft.uiSounds}
+              onChange={(uiVolume) => up({ uiVolume })}
+              onCommit={(uiVolume) => previewTabBubble({ ...draft, uiVolume })}
+            />
+          </View>
         </Animated.View>
 
         <Animated.View entering={FadeInDown.delay(180).springify()}>
@@ -310,6 +369,10 @@ const styles = StyleSheet.create({
   value: { fontFamily: fonts.semibold, fontSize: 15, letterSpacing: 0.6, textTransform: 'uppercase', maxWidth: 130 },
   toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
   subSlider: { paddingLeft: 4, paddingBottom: 4 },
+  langRow: { flexDirection: 'row', gap: 8, paddingLeft: 22, paddingBottom: 6 },
+  langChip: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 14, borderWidth: 1.5 },
+  langNative: { fontFamily: fonts.semibold, fontSize: 16 },
+  langWarn: { flexDirection: 'row', gap: 8, padding: 10, borderRadius: 12, marginLeft: 22, marginBottom: 8, alignItems: 'flex-start' },
   tickStyles: { flexDirection: 'row', gap: 8, paddingBottom: 12 },
   tickStyle: { flex: 1, alignItems: 'center', gap: 4, paddingVertical: 12, paddingHorizontal: 6, borderRadius: 16, borderWidth: 1.5 },
   tickName: { fontFamily: fonts.semibold, fontSize: 13, letterSpacing: 0.3, textAlign: 'center' },

@@ -7,6 +7,7 @@ import { buildPhases, estimateCalories, phaseAt, totalDuration } from '@/lib/seq
 import { uid } from '@/lib/id';
 import { playClockTick, playCue, say, stopVoice } from '@/services/audio';
 import { haptic } from '@/services/haptics';
+import { phrases, spokenDuration } from '@/services/voice';
 import { cancelPhaseAlerts, schedulePhaseAlerts } from '@/services/notifications';
 import { useSettings } from '@/store/settings';
 import type { Phase, Session, WorkoutTimer } from '@/types';
@@ -16,37 +17,36 @@ export type EngineStatus = 'ready' | 'running' | 'paused' | 'finished';
 const KEEP_AWAKE_TAG = 'bxc-workout';
 const TICK_MS = 100;
 
-function spokenSeconds(s: number) {
-  if (s < 60) return `${s} seconds`;
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return `${m} minute${m > 1 ? 's' : ''}${r ? ` ${r} seconds` : ''}`;
-}
-
 function announce(p: Phase, phases: Phase[]) {
+  const lang = useSettings.getState().voiceLang;
+  const t = phrases(lang);
+  const dur = (sec: number) => spokenDuration(lang, sec);
   const prev = phases[p.index - 1];
   switch (p.kind) {
     case 'prepare':
-      return 'Get ready';
+      return t.getReady;
     case 'warmup':
-      return `Warm up, ${spokenSeconds(p.seconds)}`;
+      return t.warmUp(dur(p.seconds));
     case 'work': {
-      const isNamed = !['Work', 'AMRAP', 'Hold'].includes(p.label) && !p.label.startsWith('Minute') && !p.label.startsWith('Round');
-      if (isNamed) return `${p.label}, ${spokenSeconds(p.seconds)}`;
-      if (p.label === 'AMRAP') return `Go! ${spokenSeconds(p.seconds)}, as many rounds as possible`;
-      if (p.label.startsWith('Minute') || p.label.startsWith('Round')) {
-        return p.round === p.totalRounds ? `Final ${p.label.split(' ')[0].toLowerCase()}. Go!` : `${p.label}. Go!`;
-      }
-      return p.label === 'Hold' ? 'Hold' : prev?.kind === 'prepare' || !prev ? 'Go!' : 'Work';
+      const isNamed = !['Work', 'AMRAP', 'Hold'].includes(p.label) && !/^(Minute|Round) \d+$/.test(p.label);
+      if (isNamed) return t.named(p.label, dur(p.seconds));
+      if (p.label === 'AMRAP') return t.amrap(dur(p.seconds));
+      const last = p.round === p.totalRounds;
+      if (p.label.startsWith('Minute')) return last ? t.finalMinute : t.minute(p.round);
+      if (p.label.startsWith('Round')) return last ? t.finalRound : t.round(p.round);
+      if (p.label === 'Hold') return t.hold;
+      return prev?.kind === 'prepare' || !prev ? t.go : t.work;
     }
     case 'rest':
-      return p.label === 'Rest' ? 'Rest' : `${p.label}`;
+      return p.label === 'Rest' ? t.rest : p.label;
     case 'setRest':
-      return `Set ${p.set} complete. Take a break`;
+      return t.setDone(p.set);
     case 'cooldown':
-      return 'Cool down';
+      return t.coolDown;
   }
 }
+
+const voice = () => phrases(useSettings.getState().voiceLang);
 
 export function useWorkoutEngine(timer: WorkoutTimer | undefined) {
   const phases = useMemo(() => (timer ? buildPhases(timer) : []), [timer]);
@@ -142,7 +142,7 @@ export function useWorkoutEngine(timer: WorkoutTimer | undefined) {
         totalProgress.value = withTiming(1, { duration: 600 });
         playCue('finish');
         haptic.success();
-        setTimeout(() => say('Workout complete. Great job!', 'general', { interrupt: true }), 600);
+        setTimeout(() => say(voice().complete, 'general', { interrupt: true }), 600);
       } else {
         stopVoice();
       }
@@ -192,12 +192,12 @@ export function useWorkoutEngine(timer: WorkoutTimer | undefined) {
         }
         if (!caughtUp && whole <= 3 && whole >= 1 && p.seconds > 4) {
           // Spoken "3, 2, 1" (Voice assist → 3-2-1 countdown) + a light tap.
-          say(String(whole), 'countdown', { interrupt: true });
+          say(voice().count(whole), 'countdown', { interrupt: true });
           haptic.light();
         }
         if (!caughtUp && !s.tenDone && whole === 10 && p.seconds >= 30) {
           s.tenDone = true;
-          say('Ten seconds', 'tenSec');
+          say(voice().tenSeconds, 'tenSec');
         }
         if (
           !caughtUp &&
@@ -207,7 +207,7 @@ export function useWorkoutEngine(timer: WorkoutTimer | undefined) {
           remaining <= p.seconds / 2
         ) {
           s.halfwayDone = true;
-          if (Math.abs(remaining - 10) > 3) say('Halfway', 'halfway');
+          if (Math.abs(remaining - 10) > 3) say(voice().halfway, 'halfway');
         }
       }
       setPosition(pos);
@@ -276,7 +276,7 @@ export function useWorkoutEngine(timer: WorkoutTimer | undefined) {
     animateRing(s.accum, false);
     haptic.medium();
     stopVoice();
-    say('Paused');
+    say(voice().paused);
   }, [currentPosition, animateRing]);
 
   const resume = useCallback(() => {
@@ -287,7 +287,7 @@ export function useWorkoutEngine(timer: WorkoutTimer | undefined) {
     setRunStatus('running');
     animateRing(s.accum, true);
     haptic.medium();
-    say('Resume', 'general', { interrupt: true });
+    say(voice().resume, 'general', { interrupt: true });
   }, [animateRing]);
 
   const toggle = useCallback(() => {

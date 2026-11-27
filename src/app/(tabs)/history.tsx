@@ -5,14 +5,17 @@ import { Share, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, LinearTransition } from 'react-native-reanimated';
 
 import { Breakdown, MonthHeatmap, WeekBars } from '@/components/Charts';
+import { Medal } from '@/components/Medal';
 import { Screen } from '@/components/Screen';
 import { SwipeRow } from '@/components/SwipeRow';
 import { toast } from '@/components/Toast';
 import { Card, IconButton, PressableScale, Segmented, T } from '@/components/ui';
 import { clock, dayLabel, human, monthShort, startOfDay, timeOfDay } from '@/lib/format';
+import { evaluate } from '@/lib/achievements';
 import { KIND_INFO } from '@/lib/presets';
 import { bestStreak, currentStreak, dayMap, groupByDay, sessionsBetween, startOfWeek, totals, weekBuckets } from '@/lib/stats';
 import { useHistory } from '@/store/history';
+import { useAchievements } from '@/store/achievements';
 import { useSettings } from '@/store/settings';
 import { alpha } from '@/theme/palette';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -58,6 +61,15 @@ export default function HistoryScreen() {
       .map(([k, v]) => ({ label: KIND_INFO[k as Session['kind']].title, value: v, color: accentFor(KIND_INFO[k as Session['kind']].color).base }));
   }, [inRange, accentFor]);
   const groups = useMemo(() => groupByDay(listed), [listed]);
+  const unlockedAt = useAchievements((st) => st.unlocked);
+  const badges = useMemo(() => {
+    const list = evaluate(sessions, goal);
+    const recent = list
+      .filter((b) => b.done)
+      .sort((x, y) => (unlockedAt[y.id] ?? 0) - (unlockedAt[x.id] ?? 0))
+      .slice(0, 4);
+    return { done: list.filter((b) => b.done).length, total: list.length, recent };
+  }, [sessions, goal, unlockedAt]);
 
   const rangeLabel =
     range === 'week'
@@ -75,7 +87,7 @@ export default function HistoryScreen() {
   const share = () => {
     Share.share({
       message:
-        `My BXC Track ${range === 'all' ? 'all-time' : range} (${rangeLabel})\n` +
+        `My Timera ${range === 'all' ? 'all-time' : range} (${rangeLabel})\n` +
         `• ${sum.count} workouts\n• ${human(sum.seconds)} active\n• ${sum.calories} kcal burned\n• ${streak}-day streak 🔥`,
     }).catch(() => {});
   };
@@ -127,6 +139,27 @@ export default function HistoryScreen() {
           </Animated.View>
         ))}
       </View>
+
+      <PressableScale scaleTo={0.98} onPress={() => router.push('/achievements')} style={[styles.trophy, { backgroundColor: c.surface, borderColor: c.border }]}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <T variant="overline" muted>Achievements</T>
+          <T variant="heading">
+            {badges.done} of {badges.total} unlocked
+          </T>
+        </View>
+        <View style={styles.trophyMedals}>
+          {badges.recent.length ? (
+            badges.recent.map((b, i) => (
+              <View key={b.id} style={{ marginLeft: i ? -12 : 0 }}>
+                <Medal icon={b.icon} tier={b.tier} unlocked size={38} shine={false} />
+              </View>
+            ))
+          ) : (
+            <Medal icon="trophy" tier="bronze" unlocked={false} size={38} />
+          )}
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={c.textFaint} />
+      </PressableScale>
 
       {range === 'week' && (
         <Card style={{ marginTop: 6 }}>
@@ -231,6 +264,8 @@ const styles = StyleSheet.create({
   rangeNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginVertical: 14 },
   stats: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5 },
   statCell: { width: '50%', padding: 5 },
+  trophy: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, marginTop: 6, marginBottom: 6 },
+  trophyMedals: { flexDirection: 'row' },
   cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
   logHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 26, marginBottom: 10, paddingHorizontal: 4 },
   empty: { alignItems: 'center', padding: 32, borderRadius: 24, borderWidth: 1, borderStyle: 'dashed' },

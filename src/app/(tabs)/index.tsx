@@ -3,8 +3,9 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import Animated, { FadeInDown, LinearTransition, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { FadeInDown, FadeOut, LinearTransition, useSharedValue, withTiming } from 'react-native-reanimated';
 
+import { Avatar } from '@/components/Avatar';
 import { ProgressRing } from '@/components/ProgressRing';
 import { Screen } from '@/components/Screen';
 import { SwipeRow } from '@/components/SwipeRow';
@@ -16,6 +17,7 @@ import { KIND_INFO, KIND_ORDER } from '@/lib/presets';
 import { currentStreak, sessionsBetween, startOfWeek, totals } from '@/lib/stats';
 import { haptic } from '@/services/haptics';
 import { useHistory } from '@/store/history';
+import { useProfile } from '@/store/profile';
 import { useSettings } from '@/store/settings';
 import { useTimers } from '@/store/timers';
 import { alpha } from '@/theme/palette';
@@ -30,6 +32,9 @@ export default function TimersScreen() {
   const { remove, restore, duplicate, toggleFavorite } = useTimers.getState();
   const sessions = useHistory((s) => s.sessions);
   const goal = useSettings((s) => s.weeklyGoalMinutes);
+  const profileName = useProfile((p) => p.name);
+  const promptDismissed = useProfile((p) => p.promptDismissed);
+  const dismissPrompt = useProfile((p) => p.dismissPrompt);
   const [filter, setFilter] = useState<Filter>('all');
 
   const week = useMemo(() => totals(sessionsBetween(sessions, startOfWeek(Date.now()), Infinity)), [sessions]);
@@ -55,10 +60,30 @@ export default function TimersScreen() {
 
   return (
     <Screen
-      eyebrow={greeting()}
+      eyebrow={profileName ? `${greeting()}, ${profileName.split(' ')[0]}` : greeting()}
       title="Your Timers"
-      right={<IconButton name="add" accessibilityLabel="New timer" onPress={() => router.push('/editor')} bg={alpha(accent.base, 0.15)} color={accent.base} size={38} iconSize={22} />}
+      right={
+        <>
+          <IconButton name="add" accessibilityLabel="New timer" onPress={() => router.push('/editor')} bg={alpha(accent.base, 0.15)} color={accent.base} size={38} iconSize={22} />
+          <PressableScale onPress={() => router.push('/profile')} scaleTo={0.9} accessibilityLabel="Your profile">
+            <Avatar size={38} />
+          </PressableScale>
+        </>
+      }
     >
+      {!profileName && !promptDismissed && (
+        <Animated.View entering={FadeInDown.springify()} exiting={FadeOut.duration(150)}>
+          <PressableScale onPress={() => router.push('/profile')} scaleTo={0.98} style={[styles.prompt, { backgroundColor: c.surface, borderColor: alpha(accent.base, 0.4) }]}>
+            <Avatar size={44} />
+            <View style={{ flex: 1 }}>
+              <T variant="bodyStrong">Make it yours</T>
+              <T variant="caption" muted>Add your name and a profile photo</T>
+            </View>
+            <IconButton name="close" size={30} iconSize={16} onPress={dismissPrompt} accessibilityLabel="Dismiss" />
+          </PressableScale>
+        </Animated.View>
+      )}
+
       {/* Hero: weekly goal + streak + resume */}
       <Animated.View entering={FadeInDown.duration(500).springify()}>
         <LinearGradient
@@ -208,6 +233,7 @@ function Stat({ icon, color, value, label }: { icon: string; color: string; valu
 }
 
 const styles = StyleSheet.create({
+  prompt: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, paddingRight: 8, borderRadius: 20, borderWidth: 1, marginBottom: 14 },
   hero: { borderRadius: 28, padding: 18, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden', gap: 16 },
   heroTop: { flexDirection: 'row', alignItems: 'center', gap: 18 },
   statsRow: { flexDirection: 'row', gap: 8 },

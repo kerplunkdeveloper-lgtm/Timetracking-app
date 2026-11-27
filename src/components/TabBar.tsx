@@ -7,6 +7,7 @@ import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { playTabBubble } from '@/services/audio';
 import { haptic } from '@/services/haptics';
 import { alpha } from '@/theme/palette';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -87,6 +88,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
                 const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
                 if (!focused && !event.defaultPrevented) {
                   haptic.select();
+                  playTabBubble(i);
                   navigateToTab(route.key);
                 }
               }}

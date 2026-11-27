@@ -34,9 +34,12 @@ import { BottomSheet } from '@/components/BottomSheet';
 import { RollingDigits } from '@/components/RollingDigits';
 import { Button, T } from '@/components/ui';
 import { useWorkoutEngine } from '@/engine/useWorkoutEngine';
-import { clock } from '@/lib/format';
+import { clock, timeOfDay, timeWithSeconds } from '@/lib/format';
+import { KIND_INFO } from '@/lib/presets';
 import { haptic } from '@/services/haptics';
+import { hideLive, onLiveAction, showLive } from '@/services/liveNotification';
 import { ensurePermission } from '@/services/notifications';
+import { useAchievements } from '@/store/achievements';
 import { useHistory } from '@/store/history';
 import { useSettings } from '@/store/settings';
 import { useTimers } from '@/store/timers';
@@ -148,7 +151,8 @@ export default function RunScreen() {
     if (!session) return;
     addSession(session);
     markUsed(timer.id);
-    handoff.current = setTimeout(() => router.replace({ pathname: '/summary', params: { id: session.id, fresh: '1' } }), 900);
+    const badges = useAchievements.getState().sync().join(',');
+    handoff.current = setTimeout(() => router.replace({ pathname: '/summary', params: { id: session.id, fresh: '1', badges } }), 900);
   }, [e.status, buildSession, timer, addSession, markUsed]);
   useEffect(
     () => () => {
@@ -174,6 +178,49 @@ export default function RunScreen() {
     return () => sub.remove();
   }, []);
 
+  // ---- lock-screen live timer ----
+  const liveTimer = useSettings((st) => st.liveTimer);
+  const engineRef = useRef(e);
+  engineRef.current = e;
+  useEffect(() => {
+    if (!timer || !liveTimer || (e.status !== 'running' && e.status !== 'paused')) {
+      hideLive();
+      return;
+    }
+    const ph = e.phase;
+    const nx = e.nextPhase;
+    const now = Date.now();
+    const where =
+      ph && ph.totalRounds > 1 && timer.kind !== 'amrap'
+        ? `Round ${ph.round}/${ph.totalRounds}${ph.totalSets > 1 ? ` · Set ${ph.set}/${ph.totalSets}` : ''}`
+        : KIND_INFO[timer.kind].title;
+    const body =
+      e.status === 'paused'
+        ? `⏸ Paused · ${clock(e.remaining)} left in this interval\n${where} · ${clock(e.totalRemaining)} to go`
+        : `${where} · interval ends ${timeWithSeconds(now + e.remaining * 1000)}\n` +
+          `${nx ? `Next: ${panelTitle(nx)} ${clock(nx.seconds)}` : 'Last interval — finish strong'} · done at ${timeOfDay(now + e.totalRemaining * 1000)}`;
+    showLive({
+      title: `${panelTitle(ph).toUpperCase()} — ${timer.name}`,
+      body,
+      paused: e.status === 'paused',
+      color: blockColor(ph?.kind ?? 'prepare', a),
+    });
+    // Only re-post on meaningful changes (phase, pause/resume), not every tick.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [e.status, e.phaseIndex, liveTimer, timer]);
+  useEffect(() => () => void hideLive(), []);
+  useEffect(
+    () =>
+      onLiveAction((action) => {
+        const eng = engineRef.current;
+        if (action === 'pause') eng.pause();
+        else if (action === 'resume') eng.resume();
+        else if (action === 'skip') eng.next();
+        else if (action === 'end') requestCloseRef.current();
+      }),
+    [],
+  );
+
   const endAndSave = () => {
     setConfirmEnd(false);
     saved.current = true;
@@ -182,7 +229,8 @@ export default function RunScreen() {
     if (session && session.activeSeconds >= 10 && timer) {
       addSession(session);
       markUsed(timer.id);
-      router.replace({ pathname: '/summary', params: { id: session.id, fresh: '1' } });
+      const badges = useAchievements.getState().sync().join(',');
+      router.replace({ pathname: '/summary', params: { id: session.id, fresh: '1', badges } });
     } else {
       router.back();
     }

@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
@@ -6,13 +7,16 @@ import Animated, { FadeInDown, useSharedValue, withDelay, withSpring, withTiming
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Confetti } from '@/components/Confetti';
+import { Medal } from '@/components/Medal';
 import { ProgressRing } from '@/components/ProgressRing';
 import { toast } from '@/components/Toast';
-import { Button, Card, IconButton, T } from '@/components/ui';
+import { Button, Card, IconButton, PressableScale, T } from '@/components/ui';
 import { clock, dayLabel, human, timeOfDay } from '@/lib/format';
+import { ACHIEVEMENTS } from '@/lib/achievements';
 import { KIND_INFO } from '@/lib/presets';
 import { currentStreak } from '@/lib/stats';
 import { haptic } from '@/services/haptics';
+import { useAchievements } from '@/store/achievements';
 import { useHistory } from '@/store/history';
 import { useTimers } from '@/store/timers';
 import { alpha, PHASE_COLORS } from '@/theme/palette';
@@ -22,7 +26,11 @@ import { fonts } from '@/theme/typography';
 const HEADLINES = ['Crushed it!', 'Workout complete', 'That’s how it’s done', 'Strong finish!', 'Another one in the bag'];
 
 export default function SummaryScreen() {
-  const { id, fresh } = useLocalSearchParams<{ id: string; fresh?: string }>();
+  const { id, fresh, badges } = useLocalSearchParams<{ id: string; fresh?: string; badges?: string }>();
+  const newBadges = (badges ?? '')
+    .split(',')
+    .map((b) => ACHIEVEMENTS.find((a) => a.id === b))
+    .filter((a): a is (typeof ACHIEVEMENTS)[number] => !!a);
   const session = useHistory((s) => s.sessions.find((x) => x.id === id));
   const sessions = useHistory((s) => s.sessions);
   const { update, remove, restore } = useHistory.getState();
@@ -110,6 +118,34 @@ export default function SummaryScreen() {
           </Animated.View>
         </View>
 
+        {newBadges.length > 0 && (
+          <Animated.View entering={FadeInDown.delay(450).springify()} style={[styles.badgeCard, { borderColor: alpha('#F0A020', 0.45) }]}>
+            <LinearGradient colors={[alpha('#FFE27A', 0.22), alpha('#F0A020', 0.06)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+            <View style={styles.badgeHead}>
+              <Ionicons name="trophy" size={16} color="#F0A020" />
+              <T variant="overline" color="#F0A020">
+                {newBadges.length === 1 ? 'Achievement unlocked' : `${newBadges.length} achievements unlocked`}
+              </T>
+            </View>
+            {newBadges.slice(0, 3).map((b, i) => (
+              <Animated.View key={b.id} entering={ZoomIn.delay(700 + i * 220).springify().damping(9)} style={styles.badgeRow}>
+                <Medal icon={b.icon} tier={b.tier} unlocked size={56} />
+                <View style={{ flex: 1 }}>
+                  <T variant="heading">{b.title}</T>
+                  <T variant="caption" muted>{b.description}</T>
+                </View>
+              </Animated.View>
+            ))}
+            {newBadges.length > 3 && (
+              <T variant="caption" muted style={{ marginTop: 4 }}>+{newBadges.length - 3} more in your trophy case</T>
+            )}
+            <PressableScale onPress={() => router.push('/achievements')} style={styles.badgeLink}>
+              <T variant="bodyStrong" color="#F0A020">View all achievements</T>
+              <Ionicons name="arrow-forward" size={16} color="#F0A020" />
+            </PressableScale>
+          </Animated.View>
+        )}
+
         <View style={styles.grid}>
           {stats.map((s, i) => (
             <Animated.View key={s.label} entering={FadeInDown.delay(300 + i * 70).springify()} style={styles.cell}>
@@ -137,6 +173,13 @@ export default function SummaryScreen() {
                   onPress={() => {
                     haptic.select();
                     update(session.id, { rating: n });
+                    // A 5-star rating can unlock a badge right here.
+                    const unlocked = useAchievements.getState().sync();
+                    const first = ACHIEVEMENTS.find((x) => x.id === unlocked[0]);
+                    if (first) {
+                      haptic.success();
+                      toast({ message: `Achievement unlocked: ${first.title}`, icon: 'trophy' });
+                    }
                   }}
                 />
               ))}
@@ -194,6 +237,10 @@ function Star({ active, color, faint, onPress }: { active: boolean; color: strin
 const styles = StyleSheet.create({
   topRow: { flexDirection: 'row', justifyContent: 'space-between' },
   partial: { marginTop: 10, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
+  badgeCard: { borderRadius: 24, borderWidth: 1, padding: 16, marginTop: 24, overflow: 'hidden', gap: 12 },
+  badgeHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  badgeLink: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginTop: 2 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5, marginTop: 26, marginBottom: 8 },
   cell: { width: '50%', padding: 5 },
   statIcon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },

@@ -20,11 +20,14 @@ export async function initNotifications() {
     handleNotification: async (n) => {
       // While the app is open the run screen already plays cues, so stay quiet for
       // workout cues and only surface reminders.
-      const isCue = n.request.content.data?.type === 'phase';
+      const type = n.request.content.data?.type;
+      const isCue = type === 'phase';
+      // The live workout notification stays in the shade / lock screen but never pops up or plays.
+      const isLive = type === 'live';
       return {
-        shouldPlaySound: !isCue,
+        shouldPlaySound: !isCue && !isLive,
         shouldSetBadge: false,
-        shouldShowBanner: !isCue,
+        shouldShowBanner: !isCue && !isLive,
         shouldShowList: !isCue,
       };
     },
@@ -34,7 +37,7 @@ export async function initNotifications() {
     await Promise.all([
       Notifications.setNotificationChannelAsync(CHANNELS.cues, {
         name: 'Workout cues',
-        description: 'Phase changes while BXC Track runs in the background',
+        description: 'Phase changes while Timera runs in the background',
         importance: Notifications.AndroidImportance.HIGH,
         sound: 'bxc_cue.wav',
         vibrationPattern: [0, 180, 90, 180],
@@ -121,7 +124,7 @@ export async function schedulePhaseAlerts(phases: Phase[], elapsed: number, time
         await Notifications.scheduleNotificationAsync({
           content: {
             title: 'Workout complete',
-            body: `${timerName} is done. Open BXC Track to log it.`,
+            body: `${timerName} is done. Open Timera to log it.`,
             sound: 'bxc_finish.wav',
             data: { type: 'finish' },
           },
@@ -189,7 +192,7 @@ export async function cancelReminder(r: Reminder) {
 export async function sendTestNotification() {
   if (!supported) return;
   await Notifications.scheduleNotificationAsync({
-    content: { title: 'BXC Track', body: 'Notifications are working. Let’s go!', sound: 'bxc_reminder.wav' },
+    content: { title: 'Timera', body: 'Notifications are working. Let’s go!', sound: 'bxc_reminder.wav' },
     trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 2, channelId: CHANNELS.reminders },
   });
 }

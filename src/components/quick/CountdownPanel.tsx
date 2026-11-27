@@ -27,6 +27,8 @@ import { WheelPicker } from '@/components/WheelPicker';
 import { clock, human, timeOfDay } from '@/lib/format';
 import { playClockTick, playCue, say } from '@/services/audio';
 import { haptic } from '@/services/haptics';
+import { phrases } from '@/services/voice';
+import { useSettings } from '@/store/settings';
 import { CHANNELS, ensurePermission } from '@/services/notifications';
 import { alpha, PHASE_COLORS } from '@/theme/palette';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -111,7 +113,7 @@ export function CountdownPanel() {
         lastWhole.current = whole;
         if (whole >= 1 && whole < Math.ceil(total.current)) playClockTick(whole);
         if (whole <= 3 && whole >= 1) {
-          say(String(whole), 'countdown', { interrupt: true });
+          say(phrases(useSettings.getState().voiceLang).count(whole), 'countdown', { interrupt: true });
           haptic.light();
         }
       }
@@ -119,7 +121,7 @@ export function CountdownPanel() {
         setStatus('done');
         playCue('finish');
         haptic.success();
-        say('Time is up');
+        say(phrases(useSettings.getState().voiceLang).timeUp);
         cancelNotif();
         deactivateKeepAwake('bxc-quick').catch(() => {});
         // Celebration: three expanding ripples + glow flare.

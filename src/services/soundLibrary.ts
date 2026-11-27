@@ -268,5 +268,13 @@ export const TICK_STYLES: { id: TickStyle; name: string; description: string; ic
 
 export const tickStyleById = (id: string) => TICK_STYLES.find((t) => t.id === id) ?? TICK_STYLES[0];
 
+/** Soft bubble "bloop" per tab — rising pitch from left to right. */
+export const TAB_BUBBLES = [
+  require('../../assets/sounds/ui_bubble_1.wav'),
+  require('../../assets/sounds/ui_bubble_2.wav'),
+  require('../../assets/sounds/ui_bubble_3.wav'),
+  require('../../assets/sounds/ui_bubble_4.wav'),
+];
+
 const BY_ID = new Map(INTERVAL_SOUNDS.map((s) => [s.id, s]));
 export const soundById = (id: string): IntervalSound => BY_ID.get(id as SoundId) ?? INTERVAL_SOUNDS[0];

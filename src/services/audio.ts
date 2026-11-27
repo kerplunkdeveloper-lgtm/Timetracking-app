@@ -3,7 +3,8 @@ import * as Speech from 'expo-speech';
 
 import { type SoundSettings, useSettings } from '@/store/settings';
 
-import { type SoundId, soundById, TICK_SOUNDS, type TickStyle, tickStyleById } from './soundLibrary';
+import { langInfo, resolveVoice } from './voice';
+import { type SoundId, soundById, TAB_BUBBLES, TICK_SOUNDS, type TickStyle, tickStyleById } from './soundLibrary';
 
 export type Cue = 'tick' | 'go' | 'rest' | 'finish';
 
@@ -52,6 +53,25 @@ export function warmUp(id: SoundId = useSettings.getState().intervalSound) {
   const style = useSettings.getState().tickStyle;
   clockPlayer(style, 'tick');
   clockPlayer(style, 'tock');
+  TAB_BUBBLES.forEach((src, i) => player(`ui:bubble:${i}`, src));
+}
+
+/** Interface sounds sit well below workout cues. */
+const UI_LEVEL = 0.7;
+
+/** Bubble "bloop" when switching tabs; each tab has its own pitch. */
+export function playTabBubble(index: number) {
+  const s = useSettings.getState();
+  if (!s.soundsEnabled || !s.uiSounds) return;
+  if (!modeConfigured) configureAudio();
+  const i = Math.max(0, Math.min(TAB_BUBBLES.length - 1, index));
+  playPlayer(player(`ui:bubble:${i}`, TAB_BUBBLES[i]), s.volume * s.uiVolume * UI_LEVEL);
+}
+
+export function previewTabBubble(draft: SoundSettings) {
+  [0, 1, 2, 3].forEach((i) =>
+    setTimeout(() => playPlayer(player(`ui:bubble:${i}`, TAB_BUBBLES[i]), draft.volume * draft.uiVolume * UI_LEVEL), i * 150),
+  );
 }
 
 function playPlayer(p: AudioPlayer, volume: number) {
@@ -131,16 +151,25 @@ function voiceAllowed(kind: VoiceKind, s: SoundSettings) {
   }
 }
 
+function speak(text: string, s: SoundSettings) {
+  const lang = langInfo(s.voiceLang);
+  // Use an installed voice for the language when one exists; otherwise the OS default.
+  const opts = { rate: s.voiceRate, pitch: 1.0, volume: s.volume * s.voiceVolume, language: lang.locale };
+  resolveVoice(s.voiceLang)
+    .then((voice) => Speech.speak(text, voice ? { ...opts, voice } : opts))
+    .catch(() => Speech.speak(text, opts));
+}
+
 export function say(text: string, kind: VoiceKind = 'general', opts: { interrupt?: boolean } = {}) {
   const s = useSettings.getState();
   if (!s.soundsEnabled || !voiceAllowed(kind, s)) return;
   if (opts.interrupt) Speech.stop();
-  Speech.speak(text, { rate: s.voiceRate, pitch: 1.0, volume: s.volume * s.voiceVolume, language: 'en-US' });
+  speak(text, s);
 }
 
 export function previewVoice(text: string, draft: SoundSettings) {
   Speech.stop();
-  Speech.speak(text, { rate: draft.voiceRate, pitch: 1.0, volume: draft.volume * draft.voiceVolume, language: 'en-US' });
+  speak(text, draft);
 }
 
 export function stopVoice() {

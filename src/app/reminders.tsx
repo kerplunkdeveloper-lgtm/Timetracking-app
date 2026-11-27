@@ -50,7 +50,7 @@ export default function RemindersScreen() {
 
   const commit = async (r: Reminder) => {
     if (r.enabled && !(await ensurePermission())) {
-      toast({ message: 'Enable notifications for BXC Track to get reminders', icon: 'notifications-off' });
+      toast({ message: 'Enable notifications for Timera to get reminders', icon: 'notifications-off' });
       upsertReminder({ ...r, enabled: false, notificationIds: [] });
       return;
     }

@@ -1,13 +1,13 @@
 {
   "expo": {
-    "name": "BXC Track",
+    "name": "Timera",
     "slug": "bxc-track",
     "scheme": "bxctrack",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "backgroundColor": "#0B0B10",
+    "backgroundColor": "#000000",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.bxc.track",
@@ -20,7 +20,7 @@
     "android": {
       "package": "com.bxc.track",
       "adaptiveIcon": {
-        "backgroundColor": "#0B0B10",
+        "backgroundColor": "#000000",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -52,12 +52,12 @@
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",
-          "imageWidth": 160,
+          "imageWidth": 1,
           "resizeMode": "contain",
-          "backgroundColor": "#F6F6F9",
+          "backgroundColor": "#000000",
           "dark": {
             "image": "./assets/splash-icon.png",
-            "backgroundColor": "#0B0B10"
+            "backgroundColor": "#000000"
           }
         }
       ],
@@ -65,7 +65,7 @@
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#FF5A36",
+          "color": "#C6FF1A",
           "sounds": [
             "./assets/sounds/bxc_cue.wav",
             "./assets/sounds/bxc_reminder.wav",
@@ -74,7 +74,16 @@
         }
       ],
       "expo-system-ui",
-      "expo-asset"
+      "expo-asset",
+      "expo-image",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Timera uses your photos to set your profile picture. It stays on your phone.",
+          "cameraPermission": "Timera uses the camera to take your profile picture. It stays on your phone.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
@@ -88,6 +97,14 @@
       "eas": {
         "projectId": "9ace6ede-9c06-45aa-a0c2-03c56f545351"
       }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/9ace6ede-9c06-45aa-a0c2-03c56f545351",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
     }
   }
 }

@@ -70,7 +70,10 @@ export interface Session {
   note?: string;
 }
 
-export type AccentKey = 'ember' | 'volt' | 'ocean' | 'orchid' | 'rose' | 'gold' | 'mint';
+export type AccentKey = 'ember' | 'neon' | 'volt' | 'ocean' | 'orchid' | 'rose' | 'gold' | 'mint';
+
+/** Accents offered for the app theme (Settings → Appearance). */
+export type AppAccentKey = 'ember' | 'neon';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 
