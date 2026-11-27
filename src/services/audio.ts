@@ -1,49 +1,14 @@
 import { type AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import * as Speech from 'expo-speech';
 
-import { useSettings } from '@/store/settings';
-import type { SoundPack } from '@/types';
+import { type SoundSettings, useSettings } from '@/store/settings';
+
+import { type SoundId, soundById, TICK_SOUNDS, type TickStyle, tickStyleById } from './soundLibrary';
 
 export type Cue = 'tick' | 'go' | 'rest' | 'finish';
 
-const SOURCES: Record<SoundPack, Record<Cue, number>> = {
-  studio: {
-    tick: require('../../assets/sounds/studio_tick.wav'),
-    go: require('../../assets/sounds/studio_go.wav'),
-    rest: require('../../assets/sounds/studio_rest.wav'),
-    finish: require('../../assets/sounds/studio_finish.wav'),
-  },
-  arena: {
-    tick: require('../../assets/sounds/arena_tick.wav'),
-    go: require('../../assets/sounds/arena_go.wav'),
-    rest: require('../../assets/sounds/arena_rest.wav'),
-    finish: require('../../assets/sounds/arena_finish.wav'),
-  },
-  digital: {
-    tick: require('../../assets/sounds/digital_tick.wav'),
-    go: require('../../assets/sounds/digital_go.wav'),
-    rest: require('../../assets/sounds/digital_rest.wav'),
-    finish: require('../../assets/sounds/digital_finish.wav'),
-  },
-  zen: {
-    tick: require('../../assets/sounds/zen_tick.wav'),
-    go: require('../../assets/sounds/zen_go.wav'),
-    rest: require('../../assets/sounds/zen_rest.wav'),
-    finish: require('../../assets/sounds/zen_finish.wav'),
-  },
-};
-
-const UI_SOURCES = {
-  tap: require('../../assets/sounds/ui_tap.wav'),
-  toggle: require('../../assets/sounds/ui_toggle.wav'),
-};
-
-export const SOUND_PACKS: { key: SoundPack; name: string; description: string; icon: string }[] = [
-  { key: 'studio', name: 'Studio', description: 'Glassy marimba cues', icon: 'musical-notes' },
-  { key: 'arena', name: 'Arena', description: 'Boxing bell & woodblock', icon: 'notifications' },
-  { key: 'digital', name: 'Digital', description: 'Crisp sport-watch beeps', icon: 'watch' },
-  { key: 'zen', name: 'Zen', description: 'Soft chimes for mobility', icon: 'leaf' },
-];
+/** Which voice line is being spoken — each can be switched off independently. */
+export type VoiceKind = 'name' | 'countdown' | 'tenSec' | 'halfway' | 'general';
 
 const players = new Map<string, AudioPlayer>();
 let modeConfigured = false;
@@ -63,7 +28,7 @@ export async function configureAudio() {
     await setAudioModeAsync({
       playsInSilentMode: true,
       shouldPlayInBackground: true,
-      // Duck the user's music briefly instead of stopping it.
+      // Ducking: lower the user's music briefly instead of stopping it.
       interruptionMode: mixWithMusic ? 'duckOthers' : 'doNotMix',
     });
     modeConfigured = true;
@@ -72,14 +37,26 @@ export async function configureAudio() {
   }
 }
 
-/** Create players for the selected pack up front so the first cue has no latency. */
-export function warmUp(pack: SoundPack = useSettings.getState().soundPack) {
-  (Object.keys(SOURCES[pack]) as Cue[]).forEach((cue) => player(`${pack}:${cue}`, SOURCES[pack][cue]));
+function sourceFor(cue: Cue, id: SoundId): { key: string; source: number } {
+  const s = soundById(id);
+  if (cue === 'tick') return { key: `tick:${s.tick}`, source: TICK_SOUNDS[s.tick] };
+  return { key: `${s.id}:${cue}`, source: s[cue] };
+}
+
+/** Create players for the chosen sound up front so the first cue has no latency. */
+export function warmUp(id: SoundId = useSettings.getState().intervalSound) {
+  (['tick', 'go', 'rest', 'finish'] as Cue[]).forEach((cue) => {
+    const { key, source } = sourceFor(cue, id);
+    player(key, source);
+  });
+  const style = useSettings.getState().tickStyle;
+  clockPlayer(style, 'tick');
+  clockPlayer(style, 'tock');
 }
 
 function playPlayer(p: AudioPlayer, volume: number) {
   try {
-    p.volume = volume;
+    p.volume = Math.max(0, Math.min(1, volume));
     p.seekTo(0).catch(() => {});
     p.play();
   } catch {
@@ -87,25 +64,83 @@ function playPlayer(p: AudioPlayer, volume: number) {
   }
 }
 
-export function playCue(cue: Cue, pack?: SoundPack) {
+function cueVolume(cue: Cue, s: SoundSettings) {
+  return s.volume * (cue === 'tick' ? s.tickVolume : s.intervalVolume);
+}
+
+/** Plays a workout cue, honouring the mute switch and the per-category toggles. */
+export function playCue(cue: Cue) {
   const s = useSettings.getState();
   if (!s.soundsEnabled) return;
+  if (cue === 'tick' ? !s.countdownBeeps : !s.intervalSoundEnabled) return;
   if (!modeConfigured) configureAudio();
-  const k = pack ?? s.soundPack;
-  playPlayer(player(`${k}:${cue}`, SOURCES[k][cue]), s.volume);
+  const { key, source } = sourceFor(cue, s.intervalSound);
+  playPlayer(player(key, source), cueVolume(cue, s));
 }
 
-export function playUi(kind: keyof typeof UI_SOURCES) {
-  const s = useSettings.getState();
-  if (!s.soundsEnabled) return;
-  playPlayer(player(`ui:${kind}`, UI_SOURCES[kind]), s.volume * 0.6);
+/** Clock ticks sit underneath everything else, so they play softer than cues. */
+const CLOCK_LEVEL = 0.6;
+
+function clockPlayer(style: TickStyle, which: 'tick' | 'tock') {
+  const t = tickStyleById(style);
+  return { p: player(`clock:${t.id}:${which}`, t[which]), level: t.level };
 }
 
-export function say(text: string, opts: { interrupt?: boolean } = {}) {
+/**
+ * Continuous ticking: tick on even seconds, tock on odd ones.
+ * Called once per second by the workout engine while it is running.
+ */
+export function playClockTick(second: number) {
   const s = useSettings.getState();
-  if (!s.voiceEnabled) return;
+  if (!s.soundsEnabled || !s.countdownBeeps) return;
+  const { p, level } = clockPlayer(s.tickStyle, second % 2 === 0 ? 'tick' : 'tock');
+  playPlayer(p, s.volume * s.tickVolume * CLOCK_LEVEL * level);
+}
+
+/** Plays a short tick-tock-tick-tock phrase with unsaved settings. */
+export function previewClockTick(draft: SoundSettings, style: TickStyle = draft.tickStyle) {
+  if (!modeConfigured) configureAudio();
+  [0, 1, 2, 3].forEach((i) =>
+    setTimeout(() => {
+      const { p, level } = clockPlayer(style, i % 2 === 0 ? 'tick' : 'tock');
+      playPlayer(p, draft.volume * draft.tickVolume * CLOCK_LEVEL * level);
+    }, i * 420),
+  );
+}
+
+/** Plays a cue with unsaved settings (used for previews on the Sound Settings screen). */
+export function previewCue(cue: Cue, draft: SoundSettings, id: SoundId = draft.intervalSound) {
+  if (!modeConfigured) configureAudio();
+  const { key, source } = sourceFor(cue, id);
+  playPlayer(player(key, source), cueVolume(cue, draft));
+}
+
+function voiceAllowed(kind: VoiceKind, s: SoundSettings) {
+  if (!s.voiceEnabled) return false;
+  switch (kind) {
+    case 'name':
+      return s.voiceIntervalName;
+    case 'countdown':
+      return s.voiceCountdown;
+    case 'tenSec':
+      return s.voiceTenSec;
+    case 'halfway':
+      return s.halfwayAlert;
+    default:
+      return true;
+  }
+}
+
+export function say(text: string, kind: VoiceKind = 'general', opts: { interrupt?: boolean } = {}) {
+  const s = useSettings.getState();
+  if (!s.soundsEnabled || !voiceAllowed(kind, s)) return;
   if (opts.interrupt) Speech.stop();
-  Speech.speak(text, { rate: s.voiceRate, pitch: 1.0, volume: s.volume, language: 'en-US' });
+  Speech.speak(text, { rate: s.voiceRate, pitch: 1.0, volume: s.volume * s.voiceVolume, language: 'en-US' });
+}
+
+export function previewVoice(text: string, draft: SoundSettings) {
+  Speech.stop();
+  Speech.speak(text, { rate: draft.voiceRate, pitch: 1.0, volume: draft.volume * draft.voiceVolume, language: 'en-US' });
 }
 
 export function stopVoice() {

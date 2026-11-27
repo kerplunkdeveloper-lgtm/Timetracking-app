@@ -12,6 +12,10 @@ interface Props {
   style?: StyleProp<TextStyle>;
   /** Direction new digits roll in from. */
   direction?: 'down' | 'up';
+  /** Cell width as a fraction of font size (narrower for condensed faces). */
+  digitWidth?: number;
+  sepWidth?: number;
+  lineHeight?: number;
 }
 
 const DURATION = 260;
@@ -20,7 +24,7 @@ const DURATION = 260;
  * Odometer-style clock text. Every character lives in a fixed-width cell so the
  * layout never jitters, and changed digits roll in with a soft slide + fade.
  */
-export function RollingDigits({ value, size, color, weight = 'semibold', style, direction = 'down' }: Props) {
+export function RollingDigits({ value, size, color, weight = 'semibold', style, direction = 'down', digitWidth = 0.54, sepWidth = 0.26, lineHeight = 1.32 }: Props) {
   const chars = value.split('');
   return (
     <View style={styles.row} accessible accessibilityLabel={value}>
@@ -34,6 +38,9 @@ export function RollingDigits({ value, size, color, weight = 'semibold', style, 
           family={fonts[weight]}
           style={style}
           direction={direction}
+          digitWidth={digitWidth}
+          sepWidth={sepWidth}
+          lineHeight={lineHeight}
         />
       ))}
     </View>
@@ -47,6 +54,9 @@ const Cell = memo(function Cell({
   family,
   style,
   direction,
+  digitWidth,
+  sepWidth,
+  lineHeight,
 }: {
   ch: string;
   size: number;
@@ -54,10 +64,13 @@ const Cell = memo(function Cell({
   family: string;
   style?: StyleProp<TextStyle>;
   direction: 'down' | 'up';
+  digitWidth: number;
+  sepWidth: number;
+  lineHeight: number;
 }) {
   const isSep = ch === ':' || ch === '.';
-  const width = isSep ? size * 0.3 : size * 0.6;
-  const height = size * 1.18;
+  const width = isSep ? size * sepWidth : size * digitWidth;
+  const height = size * lineHeight;
   const from = direction === 'down' ? -height * 0.55 : height * 0.55;
 
   const entering = () => {

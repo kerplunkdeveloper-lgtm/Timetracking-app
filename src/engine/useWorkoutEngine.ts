@@ -5,7 +5,7 @@ import { cancelAnimation, Easing, useSharedValue, withTiming } from 'react-nativ
 
 import { buildPhases, estimateCalories, phaseAt, totalDuration } from '@/lib/sequence';
 import { uid } from '@/lib/id';
-import { playCue, say, stopVoice } from '@/services/audio';
+import { playClockTick, playCue, say, stopVoice } from '@/services/audio';
 import { haptic } from '@/services/haptics';
 import { cancelPhaseAlerts, schedulePhaseAlerts } from '@/services/notifications';
 import { useSettings } from '@/store/settings';
@@ -123,7 +123,7 @@ export function useWorkoutEngine(timer: WorkoutTimer | undefined) {
         haptic.medium();
       }
       const line = announce(p, phases);
-      if (line) setTimeout(() => say(line, { interrupt: true }), p.kind === 'work' ? 250 : 350);
+      if (line) setTimeout(() => say(line, 'name', { interrupt: true }), p.kind === 'work' ? 250 : 350);
     },
     [phases],
   );
@@ -142,7 +142,7 @@ export function useWorkoutEngine(timer: WorkoutTimer | undefined) {
         totalProgress.value = withTiming(1, { duration: 600 });
         playCue('finish');
         haptic.success();
-        setTimeout(() => say('Workout complete. Great job!', { interrupt: true }), 600);
+        setTimeout(() => say('Workout complete. Great job!', 'general', { interrupt: true }), 600);
       } else {
         stopVoice();
       }
@@ -182,27 +182,32 @@ export function useWorkoutEngine(timer: WorkoutTimer | undefined) {
 
       const remaining = p.start + p.seconds - pos;
       const whole = Math.ceil(remaining);
-      const st = useSettings.getState();
       if (whole !== s.lastWhole) {
         s.lastWhole = whole;
-        if (!caughtUp && st.countdownBeeps && whole <= 3 && whole >= 1 && p.seconds > 4) {
-          playCue('tick');
+        const firstSecond = whole >= Math.ceil(p.seconds); // the phase-start cue already plays here
+        if (!caughtUp && !firstSecond && whole >= 1) {
+          // Continuous tick-tock every second. It stops on pause automatically,
+          // because this loop only runs while the workout is running.
+          playClockTick(whole);
+        }
+        if (!caughtUp && whole <= 3 && whole >= 1 && p.seconds > 4) {
+          // Spoken "3, 2, 1" (Voice assist → 3-2-1 countdown) + a light tap.
+          say(String(whole), 'countdown', { interrupt: true });
           haptic.light();
         }
         if (!caughtUp && !s.tenDone && whole === 10 && p.seconds >= 30) {
           s.tenDone = true;
-          say('Ten seconds');
+          say('Ten seconds', 'tenSec');
         }
         if (
           !caughtUp &&
-          st.halfwayAlert &&
           !s.halfwayDone &&
           p.kind === 'work' &&
           p.seconds >= 30 &&
           remaining <= p.seconds / 2
         ) {
           s.halfwayDone = true;
-          if (Math.abs(remaining - 10) > 3) say('Halfway');
+          if (Math.abs(remaining - 10) > 3) say('Halfway', 'halfway');
         }
       }
       setPosition(pos);
@@ -282,7 +287,7 @@ export function useWorkoutEngine(timer: WorkoutTimer | undefined) {
     setRunStatus('running');
     animateRing(s.accum, true);
     haptic.medium();
-    say('Resume', { interrupt: true });
+    say('Resume', 'general', { interrupt: true });
   }, [animateRing]);
 
   const toggle = useCallback(() => {
@@ -391,6 +396,7 @@ export function useWorkoutEngine(timer: WorkoutTimer | undefined) {
     toggle,
     next,
     prev,
+    jumpTo,
     finish,
     addAmrapRound,
     buildSession,

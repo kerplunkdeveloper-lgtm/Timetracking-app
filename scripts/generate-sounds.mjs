@@ -229,4 +229,244 @@ make('bxc_finish', 2.4, (b) => {
   addVoice(b, 0.44, 1.9, bell(C6 * 1.4, 0.55, 1.4));
 }, { verb: 0.28 });
 
+// =====================================================================
+// Sport sound library — each sound has _go (interval start), _rest, _finish
+// =====================================================================
+let seedN = 12345;
+const rnd = () => ((seedN = (seedN * 16807) % 2147483647) / 2147483647) * 2 - 1;
+
+/** Simple biquad band-pass, applied to a generator function sample-by-sample. */
+function bandpass(fn, f0, q = 4) {
+  const w = (TAU * f0) / SR;
+  const alphaQ = Math.sin(w) / (2 * q);
+  const b0 = alphaQ, b2 = -alphaQ, a0 = 1 + alphaQ, a1 = -2 * Math.cos(w), a2 = 1 - alphaQ;
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  return (t) => {
+    const x = fn(t);
+    const y = (b0 * x + b2 * x2 - a1 * y1 - a2 * y2) / a0;
+    x2 = x1; x1 = x; y2 = y1; y1 = y;
+    return y;
+  };
+}
+const lowpass = (fn, cutoff) => {
+  const a = 1 - Math.exp((-TAU * cutoff) / SR);
+  let y = 0;
+  return (t) => (y += a * (fn(t) - y));
+};
+const gate = (len, attack = 0.01, release = 0.04) => (t) =>
+  t < attack ? t / attack : t > len - release ? Math.max(0, (len - t) / release) : 1;
+
+// Referee pea whistle: FM trill + breath noise.
+function whistle(len, f = 2900, amp = 1) {
+  const g = gate(len, 0.015, 0.05);
+  const breath = bandpass(() => rnd(), f, 6);
+  let phase = 0;
+  return (t) => {
+    const trill = Math.sin(TAU * 31 * t);
+    phase += (TAU * (f + 140 * trill)) / SR;
+    return amp * g(t) * ((0.75 + 0.25 * trill) * Math.sin(phase) * 0.8 + 0.6 * breath(t));
+  };
+}
+// Basketball shot-clock buzzer: two detuned squares, saturated.
+function buzzer(len, amp = 1) {
+  const g = gate(len, 0.008, 0.03);
+  const sq = (f, t) => (Math.sin(TAU * f * t) >= 0 ? 1 : -1);
+  return lowpass((t) => amp * g(t) * Math.tanh(1.6 * (sq(196, t) + 0.8 * sq(247, t) + 0.4 * sq(392, t))) * 0.7, 3200);
+}
+// Stadium air horn: detuned saws with slight vibrato.
+function airhorn(len, amp = 1) {
+  const g = gate(len, 0.04, 0.08);
+  const saw = (f, t) => 2 * ((f * t) % 1) - 1;
+  return lowpass((t) => {
+    const v = 1 + 0.004 * Math.sin(TAU * 5.5 * t);
+    return amp * g(t) * Math.tanh(1.4 * (saw(311 * v, t) + saw(415 * v, t) + 0.5 * saw(622 * v, t))) * 0.6;
+  }, 4200);
+}
+// Starter pistol: noise crack + body thump.
+function pistol(amp = 1) {
+  const tail = lowpass(() => rnd(), 1800);
+  return (t) => amp * (rnd() * Math.exp(-t / 0.012) + 0.6 * tail(t) * Math.exp(-t / 0.12) + 0.5 * Math.sin(TAU * 85 * t) * Math.exp(-t / 0.08));
+}
+// Electronic start beep (swimming / timing systems).
+function startBeep(f, len, amp = 1) {
+  const g = gate(len, 0.005, 0.02);
+  return (t) => amp * g(t) * (Math.sin(TAU * f * t) + 0.3 * Math.sin(TAU * 3 * f * t) / 3);
+}
+// Bicycle bell strike.
+function cycleBell(amp = 1) {
+  const parts = [[1, 1, 0.55], [1.47, 0.6, 0.4], [2.09, 0.45, 0.3], [2.56, 0.3, 0.2]];
+  return (t) => {
+    let s = 0;
+    for (const [r, a, d] of parts) s += a * Math.sin(TAU * 2150 * r * t) * Math.exp(-t / d);
+    return (amp * s * Math.min(1, t / 0.001)) / 2.2;
+  };
+}
+// Cowbell: two squares band-passed.
+function cowbell(amp = 1) {
+  const sq = (f, t) => (Math.sin(TAU * f * t) >= 0 ? 1 : -1);
+  return bandpass((t) => amp * (sq(562, t) + sq(845, t)) * Math.exp(-t / 0.12) * Math.min(1, t / 0.001), 800, 1.8);
+}
+// Martial-arts gong: low inharmonic partials with slow bloom.
+function gong(f = 110, amp = 1, length = 1) {
+  const parts = [[1, 1, 3.2], [1.52, 0.7, 2.6], [2.16, 0.55, 2.2], [2.9, 0.4, 1.7], [3.6, 0.3, 1.3], [4.8, 0.22, 0.9], [6.3, 0.15, 0.6]];
+  return (t) => {
+    let s = 0;
+    for (const [r, a, d] of parts) s += a * Math.sin(TAU * f * r * t + 0.6 * Math.sin(TAU * 0.7 * t)) * Math.exp(-t / (d * length));
+    const bloom = Math.min(1, t / 0.03);
+    return (amp * s * bloom) / 3;
+  };
+}
+// Taiko drum: pitch-dropping membrane + slap.
+function taiko(amp = 1, f0 = 150) {
+  let phase = 0;
+  return (t) => {
+    const f = f0 * (0.5 + 0.5 * Math.exp(-t / 0.06));
+    phase += (TAU * f) / SR;
+    return amp * (Math.sin(phase) * Math.exp(-t / 0.45) + 0.35 * rnd() * Math.exp(-t / 0.015));
+  };
+}
+// Kettlebell clang: metallic inharmonic hit.
+function clang(amp = 1, f = 520, decay = 1) {
+  const parts = [[1, 1, 0.5], [2.31, 0.7, 0.35], [3.89, 0.5, 0.25], [5.12, 0.4, 0.18], [6.7, 0.3, 0.12]];
+  return (t) => {
+    let s = 0;
+    for (const [r, a, d] of parts) s += a * Math.sin(TAU * f * r * t) * Math.exp(-t / (d * decay));
+    return amp * (s / 2.6 + 0.4 * rnd() * Math.exp(-t / 0.006));
+  };
+}
+// 8-bit square note.
+function chip(f, len, amp = 0.8) {
+  const g = gate(len, 0.003, 0.02);
+  return (t) => amp * g(t) * (Math.sin(TAU * f * t) >= 0 ? 1 : -1) * 0.5;
+}
+
+const sport = (id, go, rest, finish) => {
+  make(`${id}_go`, go[0], go[1], go[2]);
+  make(`${id}_rest`, rest[0], rest[1], rest[2]);
+  make(`${id}_finish`, finish[0], finish[1], finish[2]);
+};
+
+console.log('Sport library…');
+sport(
+  'whistle',
+  [0.75, (b) => addVoice(b, 0, 0.7, whistle(0.7)), { verb: 0.12 }],
+  [0.6, (b) => { addVoice(b, 0, 0.16, whistle(0.16)); addVoice(b, 0.26, 0.16, whistle(0.16)); }, { verb: 0.12 }],
+  [1.9, (b) => { addVoice(b, 0, 0.2, whistle(0.2)); addVoice(b, 0.3, 0.2, whistle(0.2)); addVoice(b, 0.6, 1.1, whistle(1.1)); }, { verb: 0.14 }],
+);
+sport(
+  'buzzer',
+  [0.8, (b) => addVoice(b, 0, 0.75, buzzer(0.75)), { verb: 0.1 }],
+  [0.75, (b) => { addVoice(b, 0, 0.25, buzzer(0.25)); addVoice(b, 0.38, 0.25, buzzer(0.25)); }, { verb: 0.1 }],
+  [1.6, (b) => addVoice(b, 0, 1.5, buzzer(1.5)), { verb: 0.14 }],
+);
+sport(
+  'airhorn',
+  [1.0, (b) => addVoice(b, 0, 0.9, airhorn(0.9)), { verb: 0.2 }],
+  [0.6, (b) => addVoice(b, 0, 0.35, airhorn(0.35, 0.8)), { verb: 0.2 }],
+  [2.2, (b) => [0, 0.55, 1.1].forEach((t, i) => addVoice(b, t, i === 2 ? 1.0 : 0.4, airhorn(i === 2 ? 1.0 : 0.4))), { verb: 0.22 }],
+);
+sport(
+  'chime',
+  [1.6, (b) => { addVoice(b, 0, 1.4, bell(G5 * 1.6, 0.8, 0.9)); addVoice(b, 0.32, 1.2, bell(E5 * 1.6, 0.8, 0.9)); }, { verb: 0.3 }],
+  [1.3, (b) => addVoice(b, 0, 1.2, bell(C5 * 1.6, 0.8, 0.9)), { verb: 0.3 }],
+  [2.6, (b) => [C5, E5, G5, C6].forEach((f, i) => addVoice(b, i * 0.3, 1.6, bell(f * 1.6, 0.75, 0.9))), { verb: 0.32 }],
+);
+sport(
+  'pistol',
+  [1.2, (b) => addVoice(b, 0, 1.1, pistol(1)), { verb: 0.32, room: 1.25 }],
+  [0.5, (b) => addVoice(b, 0, 0.3, startBeep(880, 0.3, 0.9)), { verb: 0.1 }],
+  [1.8, (b) => [0, 0.18, 0.36].forEach((t) => addVoice(b, t, 1.2, bell(1180, 0.9, 0.7))), { verb: 0.24 }],
+);
+sport(
+  'swim',
+  [0.8, (b) => addVoice(b, 0, 0.6, startBeep(1000, 0.6, 1)), { verb: 0.18 }],
+  [0.7, (b) => { addVoice(b, 0, 0.14, startBeep(660, 0.14)); addVoice(b, 0.24, 0.14, startBeep(660, 0.14)); }, { verb: 0.18 }],
+  [1.8, (b) => [0, 0.45, 0.9].forEach((t, i) => addVoice(b, t, 0.7, (tt) => Math.sin(TAU * (1200 + i * 200) * tt) * Math.exp(-tt / 0.25))), { verb: 0.35, room: 1.3 }],
+);
+sport(
+  'race',
+  [0.7, (b) => addVoice(b, 0, 0.55, digital(1760, 0.9, 0.52)), { verb: 0.06 }],
+  [0.5, (b) => addVoice(b, 0, 0.2, digital(880, 0.8, 0.18)), { verb: 0.06 }],
+  [1.4, (b) => [880, 1047, 1319, 1760, 2093].forEach((f, i) => addVoice(b, i * 0.12, i === 4 ? 0.5 : 0.1, digital(f, 0.85, i === 4 ? 0.48 : 0.09))), { verb: 0.08 }],
+);
+sport(
+  'cycling',
+  [0.9, (b) => { addVoice(b, 0, 0.8, cycleBell()); addVoice(b, 0.14, 0.75, cycleBell()); }, { verb: 0.14 }],
+  [0.8, (b) => addVoice(b, 0, 0.75, cycleBell(0.85)), { verb: 0.14 }],
+  [1.6, (b) => Array.from({ length: 7 }, (_, i) => addVoice(b, i * 0.085, 0.8, cycleBell(0.8))), { verb: 0.16 }],
+);
+sport(
+  'cowbell',
+  [0.6, (b) => { addVoice(b, 0, 0.4, cowbell()); addVoice(b, 0.16, 0.4, cowbell()); }, { verb: 0.12 }],
+  [0.5, (b) => addVoice(b, 0, 0.4, cowbell(0.9)), { verb: 0.12 }],
+  [1.4, (b) => [0, 0.11, 0.22, 0.33, 0.6].forEach((t) => addVoice(b, t, 0.45, cowbell())), { verb: 0.14 }],
+);
+sport(
+  'gong',
+  [2.8, (b) => addVoice(b, 0, 2.7, gong(110, 1, 0.9)), { verb: 0.3, room: 1.2 }],
+  [1.8, (b) => addVoice(b, 0, 1.7, gong(196, 0.8, 0.55)), { verb: 0.3, room: 1.2 }],
+  [3.6, (b) => { addVoice(b, 0, 3.5, gong(82, 1, 1.1)); addVoice(b, 0.02, 1, gong(164, 0.3, 0.4)); }, { verb: 0.34, room: 1.3 }],
+);
+sport(
+  'taiko',
+  [1.0, (b) => { addVoice(b, 0, 0.6, taiko(1)); addVoice(b, 0.2, 0.8, taiko(1, 130)); }, { verb: 0.22 }],
+  [0.8, (b) => addVoice(b, 0, 0.7, taiko(0.8, 120)), { verb: 0.22 }],
+  [2.0, (b) => { for (let i = 0; i < 8; i++) addVoice(b, i * 0.07, 0.3, taiko(0.35 + i * 0.06, 170)); addVoice(b, 0.62, 1.2, taiko(1, 110)); }, { verb: 0.26 }],
+);
+sport(
+  'kettlebell',
+  [1.1, (b) => addVoice(b, 0, 1.0, clang(1, 520)), { verb: 0.18 }],
+  [0.6, (b) => addVoice(b, 0, 0.5, lowpass(clang(0.9, 390, 0.4), 2500)), { verb: 0.14 }],
+  [1.8, (b) => [0, 0.22, 0.44].forEach((t, i) => addVoice(b, t, 1.2, clang(1, 520 + i * 60))), { verb: 0.2 }],
+);
+sport(
+  'arcade',
+  [0.5, (b) => [523, 659, 784, 1047].forEach((f, i) => addVoice(b, i * 0.06, 0.07, chip(f, 0.07))), { verb: 0.05 }],
+  [0.5, (b) => [784, 659, 523].forEach((f, i) => addVoice(b, i * 0.08, 0.09, chip(f, 0.09))), { verb: 0.05 }],
+  [1.3, (b) => [[523, 0.1], [523, 0.1], [523, 0.1], [659, 0.1], [784, 0.15], [659, 0.1], [784, 0.5]].reduce((t, [f, d]) => (addVoice(b, t, d, chip(f, d)), t + d + 0.02), 0), { verb: 0.06 }],
+);
+
+// ===== Continuous clock ticking (every second while a workout runs) =====
+// Three premium tick-tock styles. Each is layered so it reads clearly on phone
+// speakers yet stays pleasant across a whole workout.
+const decay = (t, d) => Math.exp(-t / d);
+
+// Luxury mechanical watch: escapement snap + metallic ring + wooden body + low thock.
+function watchTick(scale = 1) {
+  const snap = bandpass(() => rnd(), 6500 * scale, 1.5);
+  const body = bandpass(() => rnd(), 1400 * scale, 8);
+  return (t) =>
+    0.6 * snap(t) * decay(t, 0.0012) +
+    0.35 * Math.sin(TAU * 3150 * scale * t) * decay(t, 0.012) +
+    0.2 * Math.sin(TAU * 4720 * scale * t) * decay(t, 0.008) +
+    0.5 * body(t) * decay(t, 0.018) +
+    0.25 * Math.sin(TAU * 1400 * scale * t) * decay(t, 0.015) +
+    0.28 * Math.sin(TAU * 190 * scale * t) * decay(t, 0.02) * Math.min(1, t / 0.0008);
+}
+
+// Wooden metronome: rosewood block with a clear pitched knock.
+function metronomeTick(f) {
+  const click = bandpass(() => rnd(), 3800, 2);
+  return (t) =>
+    Math.sin(TAU * f * t) * decay(t, 0.025) +
+    0.4 * Math.sin(TAU * f * 2.71 * t) * decay(t, 0.008) +
+    0.3 * click(t) * decay(t, 0.0015);
+}
+
+// Soft pulse: rounded, muted heartbeat — the gentlest option.
+function pulseTick(f) {
+  return (t) => {
+    const env = Math.min(1, t / 0.003) * decay(t, 0.04);
+    return env * (Math.sin(TAU * f * t) + 0.5 * Math.sin(TAU * (f / 2) * t));
+  };
+}
+
+const ROOM = { verb: 0.12, room: 0.35, peak: -3 };
+make('clock_watch_tick', 0.14, (b) => addVoice(b, 0, 0.12, watchTick(1)), ROOM);
+make('clock_watch_tock', 0.14, (b) => addVoice(b, 0, 0.12, watchTick(0.84)), ROOM);
+make('clock_metronome_tick', 0.14, (b) => addVoice(b, 0, 0.12, metronomeTick(1050)), ROOM);
+make('clock_metronome_tock', 0.14, (b) => addVoice(b, 0, 0.12, metronomeTick(880)), ROOM);
+make('clock_pulse_tick', 0.18, (b) => addVoice(b, 0, 0.16, pulseTick(660)), { verb: 0.1, room: 0.4, peak: -4 });
+make('clock_pulse_tock', 0.18, (b) => addVoice(b, 0, 0.16, pulseTick(550)), { verb: 0.1, room: 0.4, peak: -4 });
+
 console.log('Done.');

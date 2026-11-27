@@ -1,38 +1,40 @@
 import {
-  Outfit_300Light,
-  Outfit_400Regular,
-  Outfit_500Medium,
-  Outfit_600SemiBold,
-  Outfit_700Bold,
-  Outfit_800ExtraBold,
-} from '@expo-google-fonts/outfit';
+  Oswald_300Light,
+  Oswald_400Regular,
+  Oswald_500Medium,
+  Oswald_600SemiBold,
+  Oswald_700Bold,
+} from '@expo-google-fonts/oswald';
 
 export const FONT_ASSETS = {
-  Outfit_300Light,
-  Outfit_400Regular,
-  Outfit_500Medium,
-  Outfit_600SemiBold,
-  Outfit_700Bold,
-  Outfit_800ExtraBold,
+  Oswald_300Light,
+  Oswald_400Regular,
+  Oswald_500Medium,
+  Oswald_600SemiBold,
+  Oswald_700Bold,
 };
 
 export const fonts = {
-  light: 'Outfit_300Light',
-  regular: 'Outfit_400Regular',
-  medium: 'Outfit_500Medium',
-  semibold: 'Outfit_600SemiBold',
-  bold: 'Outfit_700Bold',
-  heavy: 'Outfit_800ExtraBold',
+  light: 'Oswald_300Light',
+  regular: 'Oswald_400Regular',
+  medium: 'Oswald_500Medium',
+  semibold: 'Oswald_600SemiBold',
+  bold: 'Oswald_700Bold',
+  heavy: 'Oswald_700Bold',
+  /** Big condensed numerals / titles on the workout screen. */
+  poster: 'Oswald_700Bold',
 } as const;
 
+// Oswald is a tall condensed face: generous line heights avoid clipped ascenders
+// on Android, and a touch of positive tracking keeps small text readable.
 export const type = {
-  display: { fontFamily: fonts.heavy, fontSize: 34, letterSpacing: -0.8, lineHeight: 40 },
-  title: { fontFamily: fonts.bold, fontSize: 24, letterSpacing: -0.4, lineHeight: 30 },
-  heading: { fontFamily: fonts.semibold, fontSize: 18, letterSpacing: -0.2, lineHeight: 24 },
-  body: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 21 },
-  bodyStrong: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 21 },
-  caption: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 17 },
-  overline: { fontFamily: fonts.semibold, fontSize: 11, letterSpacing: 1.4, lineHeight: 14, textTransform: 'uppercase' as const },
+  display: { fontFamily: fonts.bold, fontSize: 34, letterSpacing: 0.2, lineHeight: 44 },
+  title: { fontFamily: fonts.bold, fontSize: 24, letterSpacing: 0.2, lineHeight: 32 },
+  heading: { fontFamily: fonts.semibold, fontSize: 18, letterSpacing: 0.2, lineHeight: 26 },
+  body: { fontFamily: fonts.regular, fontSize: 15, letterSpacing: 0.2, lineHeight: 22 },
+  bodyStrong: { fontFamily: fonts.medium, fontSize: 15, letterSpacing: 0.2, lineHeight: 22 },
+  caption: { fontFamily: fonts.regular, fontSize: 13, letterSpacing: 0.2, lineHeight: 18 },
+  overline: { fontFamily: fonts.semibold, fontSize: 11, letterSpacing: 1.6, lineHeight: 15, textTransform: 'uppercase' as const },
 } as const;
 
 export type TypeVariant = keyof typeof type;

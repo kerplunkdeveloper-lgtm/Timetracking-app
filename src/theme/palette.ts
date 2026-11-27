@@ -76,6 +76,19 @@ export const PHASE_COLORS: Record<Exclude<PhaseKind, 'work'>, string> = {
   cooldown: '#4FA3FF',
 };
 
+/** Bright flat panel colours for the full-bleed workout screen. */
+export const BLOCK_COLORS: Record<Exclude<PhaseKind, 'work'>, string> = {
+  prepare: '#FFE45C',
+  warmup: '#FFB547',
+  rest: '#8EF08A',
+  setRest: '#B9A8FF',
+  cooldown: '#7CC8FF',
+};
+
+export function blockColor(kind: PhaseKind, accent: Accent): string {
+  return kind === 'work' ? accent.base : BLOCK_COLORS[kind];
+}
+
 export function phaseColor(kind: PhaseKind, accent: Accent): string {
   return kind === 'work' ? accent.base : PHASE_COLORS[kind];
 }

@@ -74,8 +74,6 @@ export type AccentKey = 'ember' | 'volt' | 'ocean' | 'orchid' | 'rose' | 'gold' 
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 
-export type SoundPack = 'studio' | 'arena' | 'digital' | 'zen';
-
 export interface Reminder {
   id: string;
   label: string;

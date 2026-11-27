@@ -1,8 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { BackHandler, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import {
   GestureDetector,
   useCompetingGestures,
@@ -12,6 +11,8 @@ import {
   useTapGesture,
 } from 'react-native-gesture-handler';
 import Animated, {
+  cancelAnimation,
+  Easing,
   FadeIn,
   FadeInDown,
   FadeInUp,
@@ -30,85 +31,114 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { BottomSheet } from '@/components/BottomSheet';
-import { PhaseTimeline } from '@/components/PhaseTimeline';
-import { ProgressRing } from '@/components/ProgressRing';
 import { RollingDigits } from '@/components/RollingDigits';
-import { Button, IconButton, PressableScale, T } from '@/components/ui';
+import { Button, T } from '@/components/ui';
 import { useWorkoutEngine } from '@/engine/useWorkoutEngine';
 import { clock } from '@/lib/format';
-import { KIND_INFO } from '@/lib/presets';
 import { haptic } from '@/services/haptics';
 import { ensurePermission } from '@/services/notifications';
 import { useHistory } from '@/store/history';
 import { useSettings } from '@/store/settings';
 import { useTimers } from '@/store/timers';
-import { alpha, PHASE_COLORS, phaseColor, readableOn } from '@/theme/palette';
+import { alpha, blockColor, readableOn } from '@/theme/palette';
 import { useTheme } from '@/theme/ThemeProvider';
-import type { PhaseKind } from '@/types';
+import { fonts } from '@/theme/typography';
+import type { Phase } from '@/types';
 
-const PHASE_ICON: Record<PhaseKind, string> = {
-  prepare: 'hourglass',
-  warmup: 'sunny',
-  work: 'flash',
-  rest: 'pause-circle',
-  setRest: 'cafe',
-  cooldown: 'snow',
+const INK = '#0E0E14';
+const ROUNDS_BLUE = '#5AC8FA';
+
+const PHASE_TITLE: Record<Phase['kind'], string> = {
+  prepare: 'Prepare',
+  warmup: 'Warm up',
+  work: 'Work',
+  rest: 'Rest',
+  setRest: 'Set break',
+  cooldown: 'Cool down',
 };
+
+/** Title shown on the big panel: custom block names win over the generic kind title. */
+function panelTitle(p: Phase | undefined) {
+  if (!p) return 'Ready';
+  const generic = ['Work', 'Rest', 'Get Ready', 'Warm-up', 'Cool-down', 'Set Break', 'Hold', 'AMRAP'];
+  if (p.kind === 'work' && !generic.includes(p.label) && !/^(Minute|Round) \d+$/.test(p.label)) return p.label;
+  if (p.label === 'AMRAP') return 'AMRAP';
+  if (p.label === 'Hold') return 'Hold';
+  return PHASE_TITLE[p.kind];
+}
 
 export default function RunScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const timer = useTimers((s) => s.timers.find((t) => t.id === id));
   const markUsed = useTimers((s) => s.markUsed);
   const addSession = useHistory((s) => s.add);
-  const { c, accentFor, dark } = useTheme();
+  const { c, accentFor } = useTheme();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const muted = useSettings((s) => !s.soundsEnabled && !s.voiceEnabled);
+  const muted = useSettings((s) => !s.soundsEnabled);
 
   const e = useWorkoutEngine(timer);
   const [locked, setLocked] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
+  const [showIntervals, setShowIntervals] = useState(false);
   const saved = useRef(false);
 
   const a = accentFor(timer?.color ?? 'ember');
-  const kind = e.phase?.kind ?? 'prepare';
-  const pc = phaseColor(kind, a);
-  const ringColors: [string, string] = kind === 'work' ? a.gradient : [pc, alpha(pc, 0.7)];
+  const p = e.phase;
+  const nextP = e.nextPhase;
+  const kind = p?.kind ?? 'prepare';
+  const panel = blockColor(kind, a);
+  const ink = readableOn(panel);
+  const nextPanel = nextP ? blockColor(nextP.kind, a) : '#8EF08A';
+  const nextInk = readableOn(nextPanel);
 
-  // Ask once for notification permission so background cues can fire.
   useEffect(() => {
     if (useSettings.getState().backgroundAlerts) ensurePermission();
   }, []);
 
-  // Animated tint that follows the phase colour.
-  const tint = useSharedValue(pc);
+  // ---- animated panel colours ----
+  const panelColor = useSharedValue(panel);
+  const nextColor = useSharedValue(nextPanel);
   useEffect(() => {
-    tint.value = withTiming(pc, { duration: 600 });
-  }, [pc, tint]);
-  const glowStyle = useAnimatedStyle(() => ({ backgroundColor: tint.value }));
+    panelColor.value = withTiming(panel, { duration: 450 });
+  }, [panel, panelColor]);
+  useEffect(() => {
+    nextColor.value = withTiming(nextPanel, { duration: 450 });
+  }, [nextPanel, nextColor]);
+  const panelStyle = useAnimatedStyle(() => ({ backgroundColor: panelColor.value }));
+  const nextStyle = useAnimatedStyle(() => ({ backgroundColor: nextColor.value }));
+  const playStyle = useAnimatedStyle(() => ({ backgroundColor: e.status === 'ready' ? a.base : panelColor.value }), [e.status, a.base]);
 
-  // Heartbeat pulse during the final 3 seconds of a phase.
+  // Progress "fill" rising through the panel as the interval elapses.
+  const fillStyle = useAnimatedStyle(() => ({ height: `${Math.min(1, Math.max(0, e.phaseProgress.value)) * 100}%` }));
+
+  // Heartbeat on the digits in the last 3 seconds.
   const pulse = useSharedValue(1);
-  const lastSeconds = e.status === 'running' && e.remaining <= 3.05 && (e.phase?.seconds ?? 0) > 4;
+  const lastSeconds = e.status === 'running' && e.remaining <= 3.05 && (p?.seconds ?? 0) > 4;
   useEffect(() => {
-    if (lastSeconds) {
-      pulse.value = withRepeat(withSequence(withTiming(1.045, { duration: 140 }), withTiming(1, { duration: 360 })), -1);
-    } else {
-      pulse.value = withTiming(1, { duration: 200 });
-    }
+    if (lastSeconds) pulse.value = withRepeat(withSequence(withTiming(1.06, { duration: 130 }), withTiming(1, { duration: 370 })), -1);
+    else pulse.value = withTiming(1, { duration: 200 });
   }, [lastSeconds, pulse]);
 
-  // Swipe offset for skip gesture feedback.
-  const dragX = useSharedValue(0);
-  const ringStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: dragX.value * 0.35 }, { scale: pulse.value * interpolate(Math.abs(dragX.value), [0, 200], [1, 0.94], 'clamp') }],
-    opacity: interpolate(Math.abs(dragX.value), [0, 220], [1, 0.6], 'clamp'),
-  }));
-  const hintLeft = useAnimatedStyle(() => ({ opacity: interpolate(dragX.value, [20, 90], [0, 1], 'clamp') }));
-  const hintRight = useAnimatedStyle(() => ({ opacity: interpolate(dragX.value, [-90, -20], [1, 0], 'clamp') }));
+  // Marching chevrons in the "up next" band while running.
+  const march = useSharedValue(0);
+  useEffect(() => {
+    if (e.status === 'running') {
+      march.value = 0;
+      march.value = withRepeat(withTiming(1, { duration: 1400, easing: Easing.linear }), -1);
+    } else cancelAnimation(march);
+  }, [e.status, march]);
+  const CHEVRON_STEP = 72;
+  const marchStyle = useAnimatedStyle(() => ({ transform: [{ translateX: march.value * CHEVRON_STEP - CHEVRON_STEP }] }));
 
-  // Persist and hand off to the summary when the workout completes. The
-  // navigation timer is tracked in a ref so unrelated re-renders can't cancel it.
+  // Swipe feedback on the big digits.
+  const dragX = useSharedValue(0);
+  const contentStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: dragX.value * 0.4 }, { scale: pulse.value }],
+    opacity: interpolate(Math.abs(dragX.value), [0, 240], [1, 0.45], 'clamp'),
+  }));
+
+  // ---- completion hand-off ----
   const buildSession = e.buildSession;
   const handoff = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
@@ -120,9 +150,12 @@ export default function RunScreen() {
     markUsed(timer.id);
     handoff.current = setTimeout(() => router.replace({ pathname: '/summary', params: { id: session.id, fresh: '1' } }), 900);
   }, [e.status, buildSession, timer, addSession, markUsed]);
-  useEffect(() => () => {
-    if (handoff.current) clearTimeout(handoff.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (handoff.current) clearTimeout(handoff.current);
+    },
+    [],
+  );
 
   const requestClose = () => {
     if (e.status === 'ready' || e.status === 'finished') router.back();
@@ -131,8 +164,6 @@ export default function RunScreen() {
       setConfirmEnd(true);
     }
   };
-
-  // Android back → confirm instead of silently leaving the workout.
   const requestCloseRef = useRef(requestClose);
   requestCloseRef.current = requestClose;
   useEffect(() => {
@@ -163,14 +194,11 @@ export default function RunScreen() {
   };
 
   const toggleMute = () => {
-    const s = useSettings.getState();
-    const nextMuted = !muted;
-    s.set('soundsEnabled', !nextMuted);
-    s.set('voiceEnabled', !nextMuted);
+    useSettings.getState().set('soundsEnabled', muted);
     haptic.select();
   };
 
-  // ---- gestures ----
+  // ---- gestures on the big panel ----
   const pan = usePanGesture({
     enabled: !locked && (e.status === 'running' || e.status === 'paused'),
     activeOffsetX: [-18, 18],
@@ -204,6 +232,15 @@ export default function RunScreen() {
   const taps = useCompetingGestures(longPress, doubleTap);
   const gestures = useSimultaneousGestures(pan, taps);
 
+  // Rounds still to go (current round included once it has started).
+  const roundsLeft = useMemo(() => {
+    const keys = new Set<string>();
+    for (const ph of e.phases) {
+      if ((ph.kind === 'work' || ph.kind === 'rest') && ph.index >= e.phaseIndex) keys.add(`${ph.set}-${ph.round}`);
+    }
+    return keys.size;
+  }, [e.phases, e.phaseIndex]);
+
   if (!timer) {
     return (
       <View style={[styles.center, { flex: 1, backgroundColor: c.bg }]}>
@@ -213,152 +250,224 @@ export default function RunScreen() {
     );
   }
 
-  const ringSize = Math.min(width - 56, height * 0.42, 360);
-  const p = e.phase;
-  const nextP = e.nextPhase;
-  const isAmrap = timer.kind === 'amrap' && kind === 'work';
+  const isAmrap = timer.kind === 'amrap';
+  const digits = clock(e.remaining);
+  const nDigits = digits.replace(/[^0-9]/g, '').length;
+  const nSeps = digits.length - nDigits;
+  // Oswald Bold digits are ~0.5em wide; fit the clock edge-to-edge without overflowing the panel.
+  const digitSize = Math.min((width - 28) / (nDigits * 0.52 + nSeps * 0.24), height * 0.2);
+  const headerH = insets.top + 92;
+  const roundsInfo =
+    p && !isAmrap && p.totalRounds > 1
+      ? `Round ${p.round}/${p.totalRounds}${p.totalSets > 1 ? `  ·  Set ${p.set}/${p.totalSets}` : ''}`
+      : p && p.totalSets > 1
+        ? `Set ${p.set}/${p.totalSets}`
+        : '';
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.bg }}>
-      {/* Phase glow */}
-      <Animated.View style={[StyleSheet.absoluteFill, { opacity: dark ? 0.22 : 0.14 }, glowStyle]} />
-      <LinearGradient colors={['transparent', c.bg]} locations={[0, 0.75]} style={StyleSheet.absoluteFill} />
-
-      {/* Top bar */}
-      <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
-        <IconButton name="close" onPress={requestClose} accessibilityLabel="End workout" size={42} bg={alpha(c.text, 0.07)} />
-        <View style={{ alignItems: 'center', flex: 1 }}>
-          <T variant="bodyStrong" numberOfLines={1}>{timer.name}</T>
-          <T variant="caption" muted>
-            {KIND_INFO[timer.kind].title}
-            {p && p.totalSets > 1 ? ` · Set ${p.set}/${p.totalSets}` : ''}
-          </T>
-        </View>
-        <IconButton
-          name={muted ? 'volume-mute' : 'volume-high'}
-          onPress={toggleMute}
-          accessibilityLabel={muted ? 'Unmute' : 'Mute'}
-          size={42}
-          bg={alpha(c.text, 0.07)}
-          color={muted ? c.textMuted : c.text}
-        />
-      </View>
-
-      {/* Overall progress */}
-      <View style={styles.timelineWrap}>
-        <PhaseTimeline phases={e.phases} color={timer.color} height={6} activeIndex={e.phaseIndex} />
-        <View style={styles.timelineMeta}>
-          <T variant="caption" muted>{clock(e.position)} elapsed</T>
-          <T variant="caption" muted>{clock(e.totalRemaining)} left</T>
+    <View style={{ flex: 1, backgroundColor: INK }}>
+      {/* ===== Header ===== */}
+      <View style={[styles.header, { height: headerH }]}>
+        <Pressable
+          onPress={requestClose}
+          accessibilityLabel="End workout"
+          style={({ pressed }) => [styles.closeBlock, { backgroundColor: c.danger, paddingTop: insets.top, opacity: pressed ? 0.85 : 1 }]}
+        >
+          <Ionicons name="close" size={42} color="#fff" />
+        </Pressable>
+        <View style={[styles.headerRight, { paddingTop: insets.top }]}>
+          <Text style={[styles.poster, { color: '#fff', fontSize: 40, lineHeight: 52 }]}>{clock(e.totalRemaining)}</Text>
+          <Text style={[styles.poster, { color: alpha('#FFFFFF', 0.75), fontSize: 18, lineHeight: 24, letterSpacing: 1 }]} numberOfLines={1}>
+            {timer.name}
+          </Text>
         </View>
       </View>
 
-      {/* Ring + gestures */}
+      {/* ===== Phase panel ===== */}
       <GestureDetector gesture={gestures}>
-        <View style={styles.stage}>
-          <Animated.View style={[styles.swipeHint, { left: 18 }, hintLeft]}>
-            <Ionicons name="play-back" size={22} color={c.textMuted} />
-          </Animated.View>
-          <Animated.View style={[styles.swipeHint, { right: 18 }, hintRight]}>
-            <Ionicons name="play-forward" size={22} color={c.textMuted} />
+        <Animated.View style={[styles.panel, panelStyle]}>
+          <Animated.View pointerEvents="none" style={[styles.fill, { backgroundColor: alpha(INK, 0.07) }, fillStyle]} />
+
+          <View style={styles.panelTop}>
+            {e.status === 'ready' ? (
+              <Pressable hitSlop={10} onPress={() => router.push({ pathname: '/editor', params: { id: timer.id } })} style={styles.panelAction}>
+                <Ionicons name="options-outline" size={24} color={ink} />
+                <Text style={[styles.action, { color: ink }]}>EDIT TIMER</Text>
+              </Pressable>
+            ) : (
+              <Pressable hitSlop={10} onPress={toggleLock} style={styles.panelAction}>
+                <Ionicons name={locked ? 'lock-closed' : 'lock-open-outline'} size={22} color={ink} />
+                <Text style={[styles.action, { color: ink }]}>{locked ? 'LOCKED' : 'LOCK'}</Text>
+              </Pressable>
+            )}
+            <Pressable hitSlop={10} onPress={toggleMute} style={styles.panelAction}>
+              <Text style={[styles.action, { color: ink }]}>{muted ? 'SOUND OFF' : 'SOUND ON'}</Text>
+              <Ionicons name={muted ? 'volume-mute' : 'volume-high'} size={24} color={ink} />
+            </Pressable>
+          </View>
+
+          <Animated.View style={[styles.panelCenter, contentStyle]}>
+            <Animated.Text
+              key={`t-${e.phaseIndex}`}
+              entering={FadeInDown.duration(300)}
+              exiting={FadeOutUp.duration(180)}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              style={[styles.poster, styles.phaseTitle, { color: ink }]}
+            >
+              {panelTitle(p)}
+            </Animated.Text>
+            <RollingDigits
+              value={digits}
+              size={digitSize}
+              color={ink}
+              weight="poster"
+              digitWidth={0.52}
+              sepWidth={0.24}
+              lineHeight={1.3}
+            />
+            {!!roundsInfo && <Text style={[styles.poster, styles.roundsInfo, { color: alpha(ink, 0.7) }]}>{roundsInfo}</Text>}
+            {e.status === 'paused' && (
+              <Animated.View entering={ZoomIn.springify()} exiting={FadeOut} style={[styles.paused, { backgroundColor: ink }]}>
+                <Text style={[styles.poster, { color: panel, fontSize: 18, lineHeight: 26, letterSpacing: 2 }]}>PAUSED · DOUBLE-TAP TO RESUME</Text>
+              </Animated.View>
+            )}
           </Animated.View>
 
-          <Animated.View style={ringStyle}>
-            <ProgressRing size={ringSize} stroke={18} progress={e.phaseProgress} colors={ringColors} track={alpha(c.text, 0.07)} direction={-1}>
-              <Animated.View key={`label-${e.phaseIndex}`} entering={FadeInDown.duration(320)} exiting={FadeOutUp.duration(200)} style={styles.phaseLabel}>
-                <Ionicons name={PHASE_ICON[kind] as never} size={16} color={pc} />
-                <T variant="overline" color={pc} style={{ fontSize: 13 }} numberOfLines={1}>
-                  {p?.label ?? 'Ready'}
-                </T>
-              </Animated.View>
-              <RollingDigits value={clock(e.remaining)} size={ringSize * 0.25} color={c.text} weight="semibold" />
-              {p && p.totalRounds > 1 && timer.kind !== 'amrap' ? (
-                <T variant="bodyStrong" muted style={{ marginTop: 2 }}>
-                  Round {p.round} <T variant="bodyStrong" faint>/ {p.totalRounds}</T>
-                </T>
-              ) : isAmrap ? (
-                <T variant="bodyStrong" muted>{e.amrapRounds} rounds</T>
-              ) : null}
-              {e.status === 'paused' && (
-                <Animated.View entering={ZoomIn.springify()} exiting={FadeOut} style={[styles.pausedBadge, { backgroundColor: alpha(c.text, 0.08) }]}>
-                  <T variant="overline" muted>Paused</T>
-                </Animated.View>
-              )}
-            </ProgressRing>
-          </Animated.View>
-        </View>
+          <Pressable onPress={() => setShowIntervals(true)} style={styles.panelBottom} hitSlop={8}>
+            <Text style={[styles.action, { color: ink }]}>INSPECT INTERVALS</Text>
+            <Ionicons name="chevron-forward-sharp" size={22} color={ink} style={{ marginRight: -12 }} />
+            <Ionicons name="chevron-forward-sharp" size={22} color={ink} />
+          </Pressable>
+        </Animated.View>
       </GestureDetector>
 
-      {/* Up next / AMRAP counter */}
-      <View style={styles.nextWrap}>
-        {isAmrap && e.status !== 'ready' ? (
-          <Animated.View entering={FadeInUp.springify()}>
-            <PressableScale onPress={e.addAmrapRound} disabled={locked} style={[styles.amrap, { backgroundColor: alpha(a.base, 0.16), borderColor: alpha(a.base, 0.4) }]}>
-              <Ionicons name="add-circle" size={22} color={a.base} />
-              <T variant="bodyStrong" color={a.base}>Round done · {e.amrapRounds}</T>
-            </PressableScale>
-          </Animated.View>
-        ) : nextP ? (
-          <Animated.View key={`next-${nextP.index}`} entering={FadeInUp.duration(300)} style={[styles.next, { backgroundColor: alpha(c.text, dark ? 0.05 : 0.04), borderColor: c.border }]}>
-            <View style={[styles.nextDot, { backgroundColor: phaseColor(nextP.kind, a) }]} />
-            <View style={{ flex: 1 }}>
-              <T variant="caption" muted>Up next</T>
-              <T variant="bodyStrong" numberOfLines={1}>{nextP.label}</T>
-            </View>
-            <T variant="heading" muted>{clock(nextP.seconds)}</T>
-          </Animated.View>
+      {/* ===== Up next band ===== */}
+      <Animated.View style={[styles.next, nextStyle]}>
+        <Animated.View pointerEvents="none" style={[styles.chevrons, marchStyle]}>
+          {Array.from({ length: Math.ceil(width / CHEVRON_STEP) + 2 }, (_, i) => (
+            <Ionicons key={i} name="chevron-forward" size={96} color={alpha('#FFFFFF', 0.18)} style={{ width: CHEVRON_STEP }} />
+          ))}
+        </Animated.View>
+        {isAmrap && kind === 'work' && e.status !== 'ready' ? (
+          <Pressable onPress={e.addAmrapRound} disabled={locked} style={styles.nextInner} accessibilityLabel="Add AMRAP round">
+            <Text style={[styles.nextLabel, { color: alpha(nextInk, 0.7) }]}>TAP WHEN YOU FINISH A ROUND</Text>
+            <Text style={[styles.poster, styles.nextTitle, { color: nextInk }]}>+ ROUND</Text>
+          </Pressable>
         ) : (
-          <Animated.View entering={FadeIn} style={[styles.next, { backgroundColor: alpha(PHASE_COLORS.rest, 0.1), borderColor: c.border }]}>
-            <Ionicons name="flag" size={18} color={PHASE_COLORS.rest} />
-            <T variant="bodyStrong" style={{ flex: 1 }}>Final interval — finish strong</T>
+          <Animated.View key={`n-${nextP?.index ?? 'end'}`} entering={FadeInUp.duration(280)} style={styles.nextInner}>
+            <Text style={[styles.nextLabel, { color: alpha(nextInk, 0.7) }]}>{nextP ? 'UP NEXT' : 'LAST ONE'}</Text>
+            <Text style={[styles.poster, styles.nextTitle, { color: nextInk }]} numberOfLines={1} adjustsFontSizeToFit>
+              {nextP ? `${panelTitle(nextP)}  ${clock(nextP.seconds)}` : 'FINISH STRONG'}
+            </Text>
           </Animated.View>
         )}
+      </Animated.View>
+
+      {/* ===== Bottom bar ===== */}
+      <View style={[styles.bottom, { paddingBottom: insets.bottom + 10 }]}>
+        <View style={styles.stat}>
+          <Text style={styles.statLabel}>{isAmrap ? 'ROUNDS DONE' : 'ROUNDS LEFT'}</Text>
+          <RollingDigits value={String(isAmrap ? e.amrapRounds : roundsLeft)} size={54} color={ROUNDS_BLUE} weight="poster" digitWidth={0.52} lineHeight={1.3} direction="up" />
+        </View>
+
+        <Pressable
+          onPress={e.toggle}
+          disabled={locked}
+          accessibilityLabel={e.status === 'running' ? 'Pause' : 'Start'}
+          style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.94 : 1 }], opacity: locked ? 0.4 : 1 })}
+        >
+          <Animated.View style={[styles.play, playStyle]}>
+            <Animated.View key={e.status} entering={ZoomIn.duration(180)}>
+              <Ionicons
+                name={e.status === 'running' ? 'pause' : 'play'}
+                size={58}
+                color={readableOn(e.status === 'ready' ? a.base : panel)}
+                style={{ marginLeft: e.status === 'running' ? 0 : 6 }}
+              />
+            </Animated.View>
+          </Animated.View>
+        </Pressable>
+
+        <Pressable
+          onPress={e.next}
+          disabled={locked || e.status === 'ready'}
+          accessibilityLabel="Skip interval"
+          style={({ pressed }) => [styles.skip, { opacity: locked || e.status === 'ready' ? 0.3 : pressed ? 0.7 : 1 }]}
+        >
+          <Ionicons name="play-skip-forward" size={28} color="#fff" />
+          <Text style={styles.statLabel}>SKIP</Text>
+        </Pressable>
       </View>
 
-      {/* Controls */}
-      <View style={[styles.controls, { paddingBottom: insets.bottom + 18 }]}>
-        {locked ? (
-          <Animated.View entering={FadeIn} style={styles.lockedRow}>
-            <Ionicons name="lock-closed" size={18} color={c.textMuted} />
-            <T variant="bodyStrong" muted>Controls locked · long-press the timer to unlock</T>
-          </Animated.View>
-        ) : (
-          <Animated.View entering={FadeIn} style={styles.controlRow}>
-            <IconButton name="play-skip-back" onPress={e.prev} size={58} iconSize={24} bg={alpha(c.text, 0.07)} accessibilityLabel="Previous interval" />
-            <PressableScale onPress={e.toggle} scaleTo={0.9} accessibilityLabel={e.status === 'running' ? 'Pause' : 'Start'} style={[styles.mainBtn, { shadowColor: pc }]}>
-              <LinearGradient colors={e.status === 'ready' ? a.gradient : ringColors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.mainInner}>
-                <Animated.View key={e.status} entering={ZoomIn.duration(180)}>
-                  <Ionicons
-                    name={e.status === 'running' ? 'pause' : 'play'}
-                    size={36}
-                    color={readableOn(kind === 'work' || e.status === 'ready' ? a.base : pc)}
-                    style={{ marginLeft: e.status === 'running' ? 0 : 4 }}
-                  />
-                </Animated.View>
-              </LinearGradient>
-            </PressableScale>
-            <IconButton name="play-skip-forward" onPress={e.next} size={58} iconSize={24} bg={alpha(c.text, 0.07)} accessibilityLabel="Next interval" />
-          </Animated.View>
+      {locked && (
+        <Animated.View entering={FadeIn} exiting={FadeOut} pointerEvents="none" style={[styles.lockToast, { bottom: insets.bottom + 150 }]}>
+          <Ionicons name="lock-closed" size={14} color="#fff" />
+          <Text style={styles.lockText}>Controls locked · hold the panel to unlock</Text>
+        </Animated.View>
+      )}
+
+      {/* ===== Interval inspector ===== */}
+      <BottomSheet visible={showIntervals} onClose={() => setShowIntervals(false)} title="Intervals" subtitle={`${e.phases.length} intervals · ${clock(e.total)} total`}>
+        <ScrollView style={{ maxHeight: height * 0.55 }} contentContainerStyle={{ paddingBottom: 8 }}>
+          {e.phases.map((ph) => {
+            const current = ph.index === e.phaseIndex;
+            const done = ph.index < e.phaseIndex;
+            const col = blockColor(ph.kind, a);
+            const canJump = e.status === 'running' || e.status === 'paused';
+            return (
+              <Pressable
+                key={ph.index}
+                disabled={!canJump}
+                onPress={() => {
+                  e.jumpTo(ph.index);
+                  setShowIntervals(false);
+                }}
+                style={[styles.intervalRow, { backgroundColor: current ? alpha(col, 0.22) : 'transparent', opacity: done ? 0.45 : 1 }]}
+              >
+                <View style={[styles.intervalSwatch, { backgroundColor: col }]} />
+                <View style={{ flex: 1 }}>
+                  <T variant="bodyStrong">{panelTitle(ph)}</T>
+                  <T variant="caption" muted>
+                    {ph.totalRounds > 1 && (ph.kind === 'work' || ph.kind === 'rest') ? `Round ${ph.round}/${ph.totalRounds}` : PHASE_TITLE[ph.kind]}
+                    {ph.totalSets > 1 ? ` · Set ${ph.set}` : ''}
+                  </T>
+                </View>
+                {current && <Ionicons name="play" size={14} color={c.text} />}
+                <Text style={[styles.poster, { fontSize: 20, lineHeight: 28, color: c.text }]}>{clock(ph.seconds)}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+        {(e.status === 'running' || e.status === 'paused') && (
+          <T variant="caption" muted style={{ textAlign: 'center', marginTop: 8 }}>Tap an interval to jump to it</T>
         )}
-        <T variant="caption" faint style={{ textAlign: 'center', marginTop: 14 }}>
-          {e.status === 'ready' ? 'Tap play to begin' : 'Swipe ← → to skip · double-tap to pause · hold to lock'}
-        </T>
-      </View>
+      </BottomSheet>
 
-      {/* End confirmation */}
+      {/* ===== End confirmation ===== */}
       <BottomSheet visible={confirmEnd} onClose={() => setConfirmEnd(false)} title="End workout?" subtitle={`${clock(e.position)} completed so far`}>
         <View style={{ gap: 10 }}>
-          <Button title="Keep going" icon="play" color={a.base} onPress={() => {
-            setConfirmEnd(false);
-            e.resume();
-          }} />
+          <Button
+            title="Keep going"
+            icon="play"
+            color={a.base}
+            onPress={() => {
+              setConfirmEnd(false);
+              e.resume();
+            }}
+          />
           <Button title="Finish & save" icon="checkmark-done" variant="secondary" onPress={endAndSave} />
-          <Button title="Discard workout" icon="trash-outline" variant="danger" onPress={() => {
-            setConfirmEnd(false);
-            saved.current = true;
-            e.finish(false);
-            router.back();
-          }} />
+          <Button
+            title="Discard workout"
+            icon="trash-outline"
+            variant="danger"
+            onPress={() => {
+              setConfirmEnd(false);
+              saved.current = true;
+              e.finish(false);
+              router.back();
+            }}
+          />
         </View>
       </BottomSheet>
     </View>
@@ -367,21 +476,48 @@ export default function RunScreen() {
 
 const styles = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center' },
-  top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, gap: 12 },
-  timelineWrap: { paddingHorizontal: 22, marginTop: 18 },
-  timelineMeta: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
-  stage: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  swipeHint: { position: 'absolute', top: '50%', marginTop: -11 },
-  phaseLabel: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2, maxWidth: '75%' },
-  pausedBadge: { position: 'absolute', bottom: '18%', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 10 },
-  nextWrap: { paddingHorizontal: 18, minHeight: 72, justifyContent: 'center' },
-  next: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth },
-  nextDot: { width: 10, height: 10, borderRadius: 5 },
-  amrap: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, height: 60, borderRadius: 20, borderWidth: 1 },
-  controls: { paddingHorizontal: 18, paddingTop: 18 },
-  controlRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 34 },
-  lockedRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 88 },
-  mainBtn: { borderRadius: 44, shadowOpacity: 0.5, shadowRadius: 22, shadowOffset: { width: 0, height: 10 }, elevation: 10 },
-  mainInner: { width: 88, height: 88, borderRadius: 44, alignItems: 'center', justifyContent: 'center' },
-});
+  poster: { fontFamily: fonts.poster, includeFontPadding: false },
 
+  header: { flexDirection: 'row', backgroundColor: INK },
+  closeBlock: { width: 110, alignItems: 'center', justifyContent: 'center' },
+  headerRight: { flex: 1, alignItems: 'flex-end', justifyContent: 'center', paddingHorizontal: 20 },
+
+  panel: { flex: 1, overflow: 'hidden' },
+  fill: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  panelTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 18 },
+  panelAction: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  action: { fontFamily: fonts.bold, fontSize: 15, letterSpacing: 0.6 },
+  panelCenter: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  phaseTitle: { fontSize: 54, lineHeight: 70, letterSpacing: 1.5, maxWidth: '90%', textTransform: 'uppercase' },
+  roundsInfo: { fontSize: 22, lineHeight: 30, letterSpacing: 1.5, marginTop: 6, textTransform: 'uppercase' },
+  paused: { marginTop: 16, paddingHorizontal: 14, paddingVertical: 6 },
+  panelBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingBottom: 20, paddingTop: 6 },
+
+  next: { height: 104, overflow: 'hidden', borderTopWidth: 6, borderTopColor: INK },
+  chevrons: { position: 'absolute', top: 0, bottom: 0, left: 0, flexDirection: 'row', alignItems: 'center' },
+  nextInner: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
+  nextLabel: { fontFamily: fonts.bold, fontSize: 13, letterSpacing: 1.4 },
+  nextTitle: { fontSize: 42, lineHeight: 54, letterSpacing: 1, textTransform: 'uppercase' },
+
+  bottom: { flexDirection: 'row', alignItems: 'center', backgroundColor: INK, paddingTop: 10, paddingHorizontal: 16, gap: 14 },
+  stat: { flex: 1, alignItems: 'center' },
+  statLabel: { fontFamily: fonts.bold, fontSize: 12, letterSpacing: 1.2, color: '#9A9AAB' },
+  play: { width: 132, height: 132, alignItems: 'center', justifyContent: 'center' },
+  skip: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6, height: 132 },
+
+  lockToast: {
+    position: 'absolute',
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: 'rgba(14,14,20,0.9)',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
+  lockText: { color: '#fff', fontFamily: fonts.semibold, fontSize: 13 },
+
+  intervalRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 10, borderRadius: 14 },
+  intervalSwatch: { width: 10, height: 34, borderRadius: 3 },
+});

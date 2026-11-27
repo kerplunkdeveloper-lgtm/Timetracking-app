@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -11,6 +12,8 @@ import { alpha } from '@/theme/palette';
 import { useTheme } from '@/theme/ThemeProvider';
 import { fonts } from '@/theme/typography';
 
+import { useGlassTarget } from './GlassTarget';
+
 import type { IconName } from './ui';
 
 const ICONS: Record<string, [IconName, IconName]> = {
@@ -20,10 +23,11 @@ const ICONS: Record<string, [IconName, IconName]> = {
   settings: ['options-outline', 'options'],
 };
 
-/** Floating frosted tab bar with a spring-animated selection pill. */
+/** Floating frosted-glass tab bar with a spring-animated selection pill. */
 export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
   const { c, dark, accent } = useTheme();
   const insets = useSafeAreaInsets();
+  const target = useGlassTarget();
   const width = useSharedValue(0);
   const index = useSharedValue(state.index);
 
@@ -41,14 +45,32 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
     <View pointerEvents="box-none" style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 12) }]}>
       <View
         onLayout={(e) => (width.value = e.nativeEvent.layout.width)}
-        style={[styles.bar, { borderColor: c.border, shadowColor: dark ? '#000' : '#1A1A2E' }]}
+        style={[styles.bar, { shadowColor: dark ? '#000' : '#1A1A2E', shadowOpacity: dark ? 0.45 : 0.16 }]}
       >
-        {Platform.OS === 'ios' ? (
-          <BlurView intensity={70} tint={dark ? 'systemChromeMaterialDark' : 'systemChromeMaterialLight'} style={[StyleSheet.absoluteFill, styles.round]} />
-        ) : (
-          <View style={[StyleSheet.absoluteFill, styles.round, { backgroundColor: alpha(c.bgElevated, 0.98) }]} />
-        )}
-        <Animated.View style={[styles.pill, { backgroundColor: alpha(accent.base, dark ? 0.18 : 0.14) }, pill]} />
+        {/* Glass: real blur of the content behind + tint + sheen + bright edge */}
+        <View style={[StyleSheet.absoluteFill, styles.round]} pointerEvents="none">
+          <BlurView
+            intensity={Platform.OS === 'ios' ? 55 : 90}
+            tint={Platform.OS === 'ios' ? (dark ? 'systemUltraThinMaterialDark' : 'systemUltraThinMaterialLight') : dark ? 'dark' : 'light'}
+            // Until the active tab registers its blur target, fall back to the tinted glass layer.
+            blurMethod={target ? 'dimezisBlurViewSdk31Plus' : 'none'}
+            blurTarget={target ?? undefined}
+            blurReductionFactor={3}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: dark ? 'rgba(18,18,26,0.42)' : 'rgba(255,255,255,0.45)' }]} />
+          <LinearGradient
+            colors={[dark ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.75)', 'rgba(255,255,255,0)']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 0, y: 0.6 }}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={[StyleSheet.absoluteFill, styles.round, styles.edge, { borderColor: dark ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.9)' }]} />
+          <View style={[StyleSheet.absoluteFill, styles.round, styles.edgeOuter, { borderColor: dark ? 'rgba(0,0,0,0.35)' : 'rgba(14,14,20,0.08)' }]} />
+        </View>
+        <Animated.View style={[styles.pill, { backgroundColor: alpha(accent.base, dark ? 0.2 : 0.14), borderColor: alpha(accent.base, dark ? 0.35 : 0.25) }, pill]}>
+          <LinearGradient colors={['rgba(255,255,255,0.18)', 'rgba(255,255,255,0)']} style={[StyleSheet.absoluteFill, { borderRadius: 20 }]} />
+        </Animated.View>
         {state.routes.map((route, i) => {
           const focused = state.index === i;
           const { options } = descriptors[route.key];
@@ -103,15 +125,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     height: 66,
     borderRadius: 26,
-    borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
-    shadowOpacity: 0.18,
-    shadowRadius: 24,
+    shadowRadius: 28,
     shadowOffset: { width: 0, height: 10 },
     elevation: 12,
   },
   round: { borderRadius: 26, overflow: 'hidden' },
-  pill: { position: 'absolute', left: 0, top: 7, bottom: 7, borderRadius: 20 },
+  pill: { position: 'absolute', left: 0, top: 7, bottom: 7, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
+  edge: { borderWidth: 1 },
+  edgeOuter: { borderWidth: StyleSheet.hairlineWidth },
   item: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, height: '100%' },
   label: { fontSize: 11 },
 });

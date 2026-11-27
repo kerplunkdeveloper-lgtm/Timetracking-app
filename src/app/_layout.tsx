@@ -19,7 +19,7 @@ SplashScreen.setOptions({ duration: 350, fade: true });
 
 function Navigator() {
   const { c, dark } = useTheme();
-  const soundPack = useSettings((s) => s.soundPack);
+  const intervalSound = useSettings((s) => s.intervalSound);
   const mixWithMusic = useSettings((s) => s.mixWithMusic);
 
   useEffect(() => {
@@ -31,8 +31,8 @@ function Navigator() {
   }, [mixWithMusic]);
 
   useEffect(() => {
-    warmUp(soundPack);
-  }, [soundPack]);
+    warmUp(intervalSound);
+  }, [intervalSound]);
 
   return (
     <>
@@ -43,6 +43,7 @@ function Navigator() {
         <Stack.Screen name="run" options={{ presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false }} />
         <Stack.Screen name="summary" options={{ presentation: 'fullScreenModal', animation: 'fade_from_bottom', gestureEnabled: false }} />
         <Stack.Screen name="reminders" />
+        <Stack.Screen name="sound-settings" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="onboarding" options={{ animation: 'fade', gestureEnabled: false }} />
       </Stack>
       <ToastHost />
