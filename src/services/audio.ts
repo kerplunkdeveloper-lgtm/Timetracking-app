@@ -4,7 +4,7 @@ import * as Speech from 'expo-speech';
 import { type SoundSettings, useSettings } from '@/store/settings';
 
 import { langInfo, resolveVoice } from './voice';
-import { type SoundId, soundById, TAB_BUBBLES, TICK_SOUNDS, type TickStyle, tickStyleById } from './soundLibrary';
+import { COUNTDOWN_SOUNDS, type MusicId, musicById, type SoundId, soundById, TAB_BUBBLES, TICK_SOUNDS, type TickStyle, tickStyleById } from './soundLibrary';
 
 export type Cue = 'tick' | 'go' | 'rest' | 'finish';
 
@@ -164,6 +164,7 @@ export function say(text: string, kind: VoiceKind = 'general', opts: { interrupt
   const s = useSettings.getState();
   if (!s.soundsEnabled || !voiceAllowed(kind, s)) return;
   if (opts.interrupt) Speech.stop();
+  duckMusic();
   speak(text, s);
 }
 
@@ -179,4 +180,139 @@ export function stopVoice() {
 export function releaseAll() {
   players.forEach((p) => p.remove());
   players.clear();
+}
+
+// ---------------------------------------------------------------- countdown
+/**
+ * Premium 3-2-1 alert: a clean beep on 3 and 2, a brighter final beep on 1.
+ * Returns true when it played (callers then skip the softer clock tick).
+ */
+export function playCountdown(secondsLeft: number) {
+  const s = useSettings.getState();
+  if (!s.soundsEnabled || !s.countdownAlert || secondsLeft < 1 || secondsLeft > 3) return false;
+  if (!modeConfigured) configureAudio();
+  const which = secondsLeft === 1 ? 'last' : 'beep';
+  playPlayer(player(`countdown:${which}`, COUNTDOWN_SOUNDS[which]), s.volume * s.intervalVolume);
+  return true;
+}
+
+// ---------------------------------------------------------------- music
+let music: AudioPlayer | null = null;
+let musicId: MusicId | null = null;
+let musicActive = false;
+let duckTimer: ReturnType<typeof setTimeout> | null = null;
+
+const musicLevel = () => {
+  const s = useSettings.getState();
+  return s.volume * s.musicVolume * 0.8;
+};
+
+function ensureMusic(id: MusicId) {
+  if (music && musicId === id) return music;
+  try {
+    music?.pause();
+    music?.remove();
+  } catch {
+    // ignore
+  }
+  music = createAudioPlayer(musicById(id).source);
+  music.loop = true;
+  musicId = id;
+  return music;
+}
+
+/** Starts (or resumes) background music for a workout, if enabled. */
+export function startMusic() {
+  const s = useSettings.getState();
+  if (!s.musicEnabled || !s.soundsEnabled) return;
+  if (!modeConfigured) configureAudio();
+  try {
+    const p = ensureMusic(s.musicTrack);
+    p.volume = musicLevel();
+    p.play();
+    musicActive = true;
+  } catch {
+    // audio device unavailable — the workout continues without music
+  }
+}
+
+export function pauseMusic() {
+  try {
+    music?.pause();
+  } catch {
+    // ignore
+  }
+}
+
+export function resumeMusic() {
+  if (musicActive) startMusic();
+}
+
+export function stopMusic() {
+  musicActive = false;
+  try {
+    music?.pause();
+    music?.seekTo(0).catch(() => {});
+  } catch {
+    // ignore
+  }
+}
+
+/** Skip to the next track (keeps playing if music is on). */
+export function nextMusic() {
+  const s = useSettings.getState();
+  const order: MusicId[] = ['pulse', 'drive', 'power', 'flow'];
+  const next = order[(order.indexOf(s.musicTrack) + 1) % order.length];
+  s.set('musicTrack', next);
+  if (musicActive) startMusic();
+  return next;
+}
+
+/** Re-applies volume / track / on-off after settings change mid-workout. */
+export function refreshMusic() {
+  const s = useSettings.getState();
+  if (!musicActive) return;
+  if (!s.musicEnabled || !s.soundsEnabled) {
+    pauseMusic();
+    return;
+  }
+  startMusic();
+}
+
+/** Lowers music for a moment so the voice coach is clearly audible. */
+function duckMusic() {
+  if (!music || !musicActive) return;
+  try {
+    music.volume = musicLevel() * 0.35;
+  } catch {
+    return;
+  }
+  if (duckTimer) clearTimeout(duckTimer);
+  duckTimer = setTimeout(() => {
+    try {
+      if (music && musicActive) music.volume = musicLevel();
+    } catch {
+      // ignore
+    }
+  }, 1800);
+}
+
+/** 6-second preview of a track from Sound Settings. */
+export function previewMusic(id: MusicId, volume: number) {
+  const p = ensureMusic(id);
+  try {
+    p.volume = volume;
+    p.seekTo(0).catch(() => {});
+    p.play();
+    setTimeout(() => {
+      if (!musicActive) p.pause();
+    }, 6000);
+  } catch {
+    // ignore
+  }
+}
+
+export function previewCountdown(secondsLeft: number, draft: SoundSettings) {
+  const which = secondsLeft === 1 ? 'last' : 'beep';
+  playPlayer(player(`countdown:${which}`, COUNTDOWN_SOUNDS[which]), draft.volume * draft.intervalVolume);
 }

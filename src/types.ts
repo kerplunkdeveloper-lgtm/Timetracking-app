@@ -1,4 +1,5 @@
-export type TimerKind = 'hiit' | 'tabata' | 'emom' | 'amrap' | 'boxing' | 'stretch' | 'custom';
+/** 'workout' = a guided Home Workout session (never a timer template). */
+export type TimerKind = 'hiit' | 'tabata' | 'emom' | 'amrap' | 'boxing' | 'stretch' | 'custom' | 'workout';
 
 export type PhaseKind = 'prepare' | 'warmup' | 'work' | 'rest' | 'setRest' | 'cooldown';
 
@@ -66,6 +67,8 @@ export interface Session {
   amrapRounds?: number;
   completed: boolean;
   calories: number;
+  /** Home Workout routine id (e.g. goal:yoga:beginner). */
+  routineId?: string;
   rating?: number;
   note?: string;
 }

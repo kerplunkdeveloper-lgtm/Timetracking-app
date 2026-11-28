@@ -1,35 +1,35 @@
 import { Ionicons } from '@expo/vector-icons';
-import * as ImagePicker from 'expo-image-picker';
-import { router } from 'expo-router';
+import type { ImagePickerOptions } from 'expo-image-picker';
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeInDown, ZoomIn, useAnimatedStyle, useSharedValue, withRepeat, withTiming, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { goBack } from '@/lib/nav';
 import { Avatar } from '@/components/Avatar';
+import { getImagePicker } from '@/lib/optionalNative';
 import { BottomSheet } from '@/components/BottomSheet';
 import { toast } from '@/components/Toast';
 import { Button, IconButton, PressableScale, Row, T } from '@/components/ui';
-import { evaluate } from '@/lib/achievements';
 import { human, monthShort } from '@/lib/format';
 import { currentStreak, totals } from '@/lib/stats';
 import { haptic } from '@/services/haptics';
+import { useAchievementList } from '@/store/achievements';
 import { useHistory } from '@/store/history';
 import { useProfile } from '@/store/profile';
-import { useSettings } from '@/store/settings';
 import { alpha } from '@/theme/palette';
 import { useTheme } from '@/theme/ThemeProvider';
 import { fonts } from '@/theme/typography';
 
 const MAX_NAME = 24;
-const PICK: ImagePicker.ImagePickerOptions = { mediaTypes: 'images', allowsEditing: true, aspect: [1, 1], shape: 'oval', quality: 0.8 };
+const PICK: ImagePickerOptions = { mediaTypes: 'images', allowsEditing: true, aspect: [1, 1], shape: 'oval', quality: 0.8 };
 
 export default function ProfileScreen() {
   const { c, accent } = useTheme();
   const insets = useSafeAreaInsets();
   const profile = useProfile();
   const sessions = useHistory((s) => s.sessions);
-  const goal = useSettings((s) => s.weeklyGoalMinutes);
+  const badgeCount = useAchievementList().filter((a) => a.done).length;
 
   const [name, setName] = useState(profile.name);
   // undefined = unchanged, null = removed, string = newly picked (temporary uri)
@@ -46,9 +46,9 @@ export default function ProfileScreen() {
       { label: 'Workouts', value: `${t.count}`, icon: 'barbell' },
       { label: 'Active', value: human(t.seconds), icon: 'time' },
       { label: 'Streak', value: `${currentStreak(sessions)}d`, icon: 'flame' },
-      { label: 'Badges', value: `${evaluate(sessions, goal).filter((a) => a.done).length}`, icon: 'trophy' },
+      { label: 'Badges', value: `${badgeCount}`, icon: 'trophy' },
     ];
-  }, [sessions, goal]);
+  }, [sessions, badgeCount]);
 
   // Slowly rotating halo behind the avatar.
   const spin = useSharedValue(0);
@@ -59,6 +59,11 @@ export default function ProfileScreen() {
 
   const pick = async (from: 'camera' | 'library') => {
     setSheet(false);
+    const ImagePicker = getImagePicker();
+    if (!ImagePicker) {
+      toast({ message: 'Photo picker needs the latest app version', icon: 'cloud-download-outline' });
+      return;
+    }
     try {
       if (from === 'camera') {
         const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -85,7 +90,7 @@ export default function ProfileScreen() {
       else if (typeof photo === 'string') await profile.setAvatarFrom(photo);
       haptic.success();
       toast({ message: 'Profile saved', icon: 'checkmark-circle' });
-      router.back();
+      goBack();
     } catch {
       setSaving(false);
       toast({ message: 'Could not save the photo — try another one', icon: 'alert-circle' });
@@ -93,10 +98,10 @@ export default function ProfileScreen() {
   };
 
   const close = () => {
-    if (!dirty) return router.back();
+    if (!dirty) return goBack();
     Alert.alert('Discard changes?', 'Your profile changes have not been saved.', [
       { text: 'Keep editing', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: () => router.back() },
+      { text: 'Discard', style: 'destructive', onPress: () => goBack() },
     ]);
   };
 

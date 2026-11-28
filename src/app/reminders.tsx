@@ -1,10 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { goBack } from '@/lib/nav';
 import { BottomSheet } from '@/components/BottomSheet';
 import { SwipeRow } from '@/components/SwipeRow';
 import { toast } from '@/components/Toast';
@@ -63,7 +63,7 @@ export default function RemindersScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-        <IconButton name="chevron-back" onPress={() => router.back()} size={40} accessibilityLabel="Back" />
+        <IconButton name="chevron-back" onPress={() => goBack()} size={40} accessibilityLabel="Back" />
         <T variant="heading">Reminders</T>
         <IconButton name="add" onPress={() => setDraft(newDraft())} size={40} bg={alpha(accent.base, 0.15)} color={accent.base} accessibilityLabel="Add reminder" />
       </View>

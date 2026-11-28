@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
 
@@ -24,7 +24,7 @@ export function WeekBars({
   const { c, accent } = useTheme();
   const max = Math.max(goalPerDay * 1.25, ...data.map((d) => d.minutes), 10);
   const H = 150;
-  const today = startOfDay(Date.now());
+  const today = useMemo(() => startOfDay(Date.now()), []);
   return (
     <View>
       <View style={[styles.bars, { height: H }]}>
@@ -104,13 +104,19 @@ function Bar({
 // ---------- Month heatmap ----------
 export function MonthHeatmap({ year, month, values, onSelect, selected }: { year: number; month: number; values: Map<number, number>; onSelect?: (d: number) => void; selected?: number }) {
   const { c, accent } = useTheme();
-  const first = new Date(year, month, 1);
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const lead = (first.getDay() + 6) % 7; // Monday first
-  const cells: (number | null)[] = [...Array(lead).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => new Date(year, month, i + 1).getTime())];
-  while (cells.length % 7) cells.push(null);
-  const max = Math.max(1, ...[...values.values()]);
-  const today = startOfDay(Date.now());
+  const cells = useMemo(() => {
+    const first = new Date(year, month, 1);
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const lead = (first.getDay() + 6) % 7; // Monday first
+    const list: (number | null)[] = [
+      ...Array(lead).fill(null),
+      ...Array.from({ length: daysInMonth }, (_, i) => new Date(year, month, i + 1).getTime()),
+    ];
+    while (list.length % 7) list.push(null);
+    return list;
+  }, [year, month]);
+  const max = useMemo(() => Math.max(1, ...[...values.values()]), [values]);
+  const today = useMemo(() => startOfDay(Date.now()), []);
 
   return (
     <View>

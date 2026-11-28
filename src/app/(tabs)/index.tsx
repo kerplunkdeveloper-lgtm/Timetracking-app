@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, useRootNavigationState } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown, FadeOut, LinearTransition, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -24,6 +24,8 @@ import { alpha } from '@/theme/palette';
 import { useTheme } from '@/theme/ThemeProvider';
 import type { TimerKind } from '@/types';
 
+let jumpedToWorkout = false;
+
 type Filter = 'all' | 'favorites' | TimerKind;
 
 export default function TimersScreen() {
@@ -36,8 +38,9 @@ export default function TimersScreen() {
   const promptDismissed = useProfile((p) => p.promptDismissed);
   const dismissPrompt = useProfile((p) => p.dismissPrompt);
   const [filter, setFilter] = useState<Filter>('all');
+  const [weekStart] = useState(() => startOfWeek(Date.now()));
 
-  const week = useMemo(() => totals(sessionsBetween(sessions, startOfWeek(Date.now()), Infinity)), [sessions]);
+  const week = useMemo(() => totals(sessionsBetween(sessions, weekStart, Infinity)), [sessions, weekStart]);
   const streak = useMemo(() => currentStreak(sessions), [sessions]);
   const weekMinutes = Math.round(week.seconds / 60);
   const goalProgress = useSharedValue(0);
@@ -57,6 +60,27 @@ export default function TimersScreen() {
   }, [timers, filter]);
 
   const start = (id: string) => router.push({ pathname: '/run', params: { id } });
+
+  // App opened in Home Workout mode: land on Training once (settings are hydrated before tabs mount).
+  // One-time jump to Training when the app was last used in Home Workout mode.
+  // Waits until the root navigator is mounted and settings are hydrated —
+  // navigating earlier throws "Attempted to navigate before mounting".
+  const navReady = !!useRootNavigationState()?.key;
+  useEffect(() => {
+    if (!navReady || jumpedToWorkout) return;
+    const go = () => {
+      if (jumpedToWorkout) return;
+      jumpedToWorkout = true;
+      if (useSettings.getState().appMode !== 'workout') return;
+      requestAnimationFrame(() => {
+        try {
+          router.navigate('/workout');
+        } catch {}
+      });
+    };
+    if (useSettings.persist.hasHydrated()) go();
+    else return useSettings.persist.onFinishHydration(go);
+  }, [navReady]);
 
   return (
     <Screen

@@ -5,8 +5,12 @@ import { bestStreak, startOfWeek } from './stats';
 
 export type Tier = 'bronze' | 'silver' | 'gold';
 
+export type AchievementGroup = 'training' | 'workout' | 'diet';
+
 export interface AchievementDef {
   id: string;
+  /** Which part of the app the badge belongs to (defaults to training). */
+  group?: AchievementGroup;
   title: string;
   description: string;
   icon: string;
@@ -15,10 +19,27 @@ export interface AchievementDef {
   measure: (ctx: Ctx) => [number, number];
 }
 
-interface Ctx {
+export interface Ctx {
   sessions: Session[];
   weeklyGoalMinutes: number;
+  /** Home Workout progress (optional so older callers still work). */
+  challengeDays?: Record<string, number[]>;
+  planDays?: number[];
+  dietChecks?: Record<string, boolean>;
 }
+
+const hw = (c: Ctx) => c.sessions.filter((s) => s.kind === 'workout');
+const hwRoutine = (c: Ctx, prefix: string) => hw(c).filter((s) => (s.routineId ?? '').includes(prefix)).length;
+const bestChallenge = (c: Ctx) => Math.max(0, ...Object.values(c.challengeDays ?? {}).map((d) => d.length));
+const fullDietDays = (c: Ctx) => {
+  const byDay = new Map<string, number>();
+  for (const [k, v] of Object.entries(c.dietChecks ?? {})) {
+    if (!v) continue;
+    const day = k.split(':')[0];
+    byDay.set(day, (byDay.get(day) ?? 0) + 1);
+  }
+  return [...byDay.values()].filter((n) => n >= 5).length;
+};
 
 export const TIER_COLORS: Record<Tier, [string, string]> = {
   bronze: ['#F0A36B', '#B8643A'],
@@ -77,6 +98,18 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'goal', title: 'Goal Crusher', description: 'Hit your weekly minutes goal', icon: 'flag', tier: 'silver', measure: (c) => count(goalWeeks(c), 1) },
   { id: 'goal4', title: 'Consistency King', description: 'Hit your weekly goal in 4 different weeks', icon: 'medal', tier: 'gold', measure: (c) => count(goalWeeks(c), 4) },
   { id: 'fivestar', title: 'Felt Amazing', description: 'Rate a workout 5 stars', icon: 'star', tier: 'bronze', measure: (c) => count(c.sessions.some((s) => s.rating === 5) ? 1 : 0, 1) },
+  // ---- Home Workout ----
+  { id: 'hw_first', group: 'workout', title: 'Home Hero', description: 'Finish your first home workout', icon: 'home', tier: 'bronze', measure: (c) => count(hw(c).length, 1) },
+  { id: 'hw_10', group: 'workout', title: 'Living-Room Legend', description: 'Finish 10 home workouts', icon: 'barbell', tier: 'silver', measure: (c) => count(hw(c).length, 10) },
+  { id: 'hw_50', group: 'workout', title: 'Home Gym Master', description: 'Finish 50 home workouts', icon: 'medal', tier: 'gold', measure: (c) => count(hw(c).length, 50) },
+  { id: 'hw_ch7', group: 'workout', title: 'Challenge Accepted', description: 'Complete 7 days of a 30-day challenge', icon: 'flag', tier: 'silver', measure: (c) => count(bestChallenge(c), 7) },
+  { id: 'hw_ch_done', group: 'workout', title: '30-Day Champion', description: 'Finish every day of a 30-day challenge', icon: 'trophy', tier: 'gold', measure: (c) => count(bestChallenge(c), 23) },
+  { id: 'hw_plan_week', group: 'workout', title: 'Plan Starter', description: 'Complete 3 days of your personal plan', icon: 'calendar', tier: 'bronze', measure: (c) => count((c.planDays ?? []).length, 3) },
+  { id: 'hw_yoga', group: 'workout', title: 'Zen Mode', description: 'Finish 5 yoga sessions', icon: 'flower', tier: 'silver', measure: (c) => count(hwRoutine(c, 'yoga'), 5) },
+  { id: 'hw_custom', group: 'workout', title: 'Architect', description: 'Finish a workout you built yourself', icon: 'construct', tier: 'bronze', measure: (c) => count(hwRoutine(c, 'custom:'), 1) },
+  // ---- Diet ----
+  { id: 'diet_day', group: 'diet', title: 'Clean Plate', description: 'Tick all 5 meals of your diet plan in a day', icon: 'nutrition', tier: 'bronze', measure: (c) => count(fullDietDays(c), 1) },
+  { id: 'diet_week', group: 'diet', title: 'Nutrition Pro', description: 'Follow your full diet plan on 7 days', icon: 'leaf', tier: 'gold', measure: (c) => count(fullDietDays(c), 7) },
   { id: 'daily3', title: 'Triple Threat', description: '3 workouts in a single day', icon: 'layers', tier: 'silver', measure: (c) => count(maxPerDay(c.sessions), 3) },
 ];
 
@@ -92,8 +125,8 @@ export interface AchievementStatus extends AchievementDef {
   done: boolean;
 }
 
-export function evaluate(sessions: Session[], weeklyGoalMinutes: number): AchievementStatus[] {
-  const ctx = { sessions, weeklyGoalMinutes };
+export function evaluate(sessions: Session[], weeklyGoalMinutes: number, extra: Partial<Ctx> = {}): AchievementStatus[] {
+  const ctx: Ctx = { sessions, weeklyGoalMinutes, ...extra };
   return ACHIEVEMENTS.map((a) => {
     const [current, target] = a.measure(ctx);
     return { ...a, current, target, done: current >= target };

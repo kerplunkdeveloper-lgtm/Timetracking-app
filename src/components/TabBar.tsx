@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { playTabBubble } from '@/services/audio';
 import { haptic } from '@/services/haptics';
+import { type AppMode, useSettings } from '@/store/settings';
 import { alpha } from '@/theme/palette';
 import { useTheme } from '@/theme/ThemeProvider';
 import { fonts } from '@/theme/typography';
@@ -22,6 +23,16 @@ const ICONS: Record<string, [IconName, IconName]> = {
   quick: ['stopwatch-outline', 'stopwatch'],
   history: ['stats-chart-outline', 'stats-chart'],
   settings: ['options-outline', 'options'],
+  workout: ['barbell-outline', 'barbell'],
+  discover: ['compass-outline', 'compass'],
+  report: ['pulse-outline', 'pulse'],
+  analysis: ['scan-outline', 'scan'],
+};
+
+/** Which tabs each app mode shows, in order. Settings is shared ("Me" in workout mode). */
+export const MODE_TABS: Record<AppMode, string[]> = {
+  timers: ['index', 'quick', 'history', 'settings'],
+  workout: ['workout', 'discover', 'analysis', 'report', 'settings'],
 };
 
 /** Floating frosted-glass tab bar with a spring-animated selection pill. */
@@ -29,14 +40,20 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
   const { c, dark, accent } = useTheme();
   const insets = useSafeAreaInsets();
   const target = useGlassTarget();
+  const mode = useSettings((s) => s.appMode);
   const width = useSharedValue(0);
-  const index = useSharedValue(state.index);
+
+  // Only the current mode's tabs are shown; the pill tracks the position among them.
+  const visible = MODE_TABS[mode].map((name) => state.routes.find((r) => r.name === name)).filter((r): r is (typeof state.routes)[number] => !!r);
+  const focusedKey = state.routes[state.index]?.key;
+  const visibleIndex = Math.max(0, visible.findIndex((r) => r.key === focusedKey));
+  const index = useSharedValue(visibleIndex);
 
   useEffect(() => {
-    index.value = withSpring(state.index, { damping: 18, stiffness: 200, mass: 0.8 });
-  }, [state.index, index]);
+    index.value = withSpring(visibleIndex, { damping: 18, stiffness: 200, mass: 0.8 });
+  }, [visibleIndex, index]);
 
-  const n = state.routes.length;
+  const n = visible.length;
   const pill = useAnimatedStyle(() => {
     const w = (width.value - 12) / n;
     return { width: w, transform: [{ translateX: 6 + index.value * w }] };
@@ -72,10 +89,10 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
         <Animated.View style={[styles.pill, { backgroundColor: alpha(accent.base, dark ? 0.2 : 0.14), borderColor: alpha(accent.base, dark ? 0.35 : 0.25) }, pill]}>
           <LinearGradient colors={['rgba(255,255,255,0.18)', 'rgba(255,255,255,0)']} style={[StyleSheet.absoluteFill, { borderRadius: 20 }]} />
         </Animated.View>
-        {state.routes.map((route, i) => {
-          const focused = state.index === i;
+        {visible.map((route, i) => {
+          const focused = route.key === focusedKey;
           const { options } = descriptors[route.key];
-          const label = options.title ?? route.name;
+          const label = route.name === 'settings' && mode === 'workout' ? 'Me' : (options.title ?? route.name);
           const [off, on] = ICONS[route.name] ?? ['ellipse-outline', 'ellipse'];
           return (
             <Pressable
@@ -93,7 +110,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
                 }
               }}
             >
-              <TabIcon name={focused ? on : off} focused={focused} color={focused ? accent.base : c.textMuted} />
+              <TabIcon name={route.name === 'settings' && mode === 'workout' ? (focused ? 'person' : 'person-outline') : focused ? on : off} focused={focused} color={focused ? accent.base : c.textMuted} />
               <Text style={[styles.label, { color: focused ? accent.base : c.textMuted, fontFamily: focused ? fonts.semibold : fonts.medium }]}>
                 {label}
               </Text>

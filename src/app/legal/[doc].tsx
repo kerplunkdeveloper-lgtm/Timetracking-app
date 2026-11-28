@@ -5,6 +5,7 @@ import { Linking, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { goBack } from '@/lib/nav';
 import { Button, IconButton, PressableScale, T } from '@/components/ui';
 import { COMPANY, LEGAL, type LegalDocId, WEBSITE } from '@/content/legal';
 import { alpha } from '@/theme/palette';
@@ -29,7 +30,7 @@ export default function LegalScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <View style={[styles.header, { paddingTop: insets.top + 8, borderBottomColor: c.border }]}>
-        <IconButton name="chevron-back" onPress={() => router.back()} size={40} accessibilityLabel="Back" />
+        <IconButton name="chevron-back" onPress={() => goBack()} size={40} accessibilityLabel="Back" />
         <T variant="heading">{d.title}</T>
         <View style={{ width: 40 }} />
         <View style={[styles.track, { backgroundColor: alpha(c.text, 0.06) }]}>

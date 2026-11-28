@@ -7,6 +7,7 @@ import { Avatar } from '@/components/Avatar';
 import { CreditsCard } from '@/components/CreditsCard';
 import { Screen } from '@/components/Screen';
 import { checkForUpdatesManually } from '@/components/UpdatePrompt';
+import { ModeSwitch } from '@/components/workout/ModeSwitch';
 import { Stepper } from '@/components/Stepper';
 import { toast } from '@/components/Toast';
 import { Card, PressableScale, Row, Section, Segmented, T, Toggle } from '@/components/ui';
@@ -20,6 +21,7 @@ import { useHistory } from '@/store/history';
 import { useProfile } from '@/store/profile';
 import { useSettings } from '@/store/settings';
 import { useTimers } from '@/store/timers';
+import { useWorkout } from '@/store/workout';
 import { alpha, APP_ACCENTS, appAccent } from '@/theme/palette';
 import { useTheme } from '@/theme/ThemeProvider';
 import type { ThemeMode } from '@/types';
@@ -27,6 +29,9 @@ import type { ThemeMode } from '@/types';
 export default function SettingsScreen() {
   const { c, dark } = useTheme();
   const profileName = useProfile((p) => p.name);
+  const appMode = useSettings((st) => st.appMode);
+  const restSeconds = useWorkout((w) => w.restSeconds);
+  const readySeconds = useWorkout((w) => w.readySeconds);
   const s = useSettings();
   const sessions = useHistory((h) => h.sessions);
   const nextReminder = s.reminders.filter((r) => r.enabled)[0];
@@ -57,6 +62,22 @@ export default function SettingsScreen() {
         </View>
         <Ionicons name="chevron-forward" size={18} color={c.textFaint} />
       </PressableScale>
+
+      {/* App mode */}
+      <ModeSwitch />
+
+      {appMode === 'workout' && (
+        <Section title="Home Workout">
+          <Card padded={false} style={{ paddingHorizontal: 16 }}>
+            <Row icon="cafe" title="Rest between exercises" subtitle="Seconds" right={<Stepper value={restSeconds} onChange={(v) => useWorkout.getState().set({ restSeconds: v })} min={0} max={120} step={5} />} />
+            <Row icon="hourglass" title="Get-ready countdown" subtitle="Seconds" right={<Stepper value={readySeconds} onChange={(v) => useWorkout.getState().set({ readySeconds: v })} min={3} max={30} step={1} />} />
+            <Row icon="calendar" title="My 4-week plan" subtitle="Your personalised schedule" onPress={() => router.push('/hw/plan')} />
+            <Row icon="nutrition" title="Diet plan" subtitle="Meals by health condition" onPress={() => router.push('/hw/diet')} />
+            <Row icon="help-buoy" title="Help & FAQ" onPress={() => router.push('/hw/faq')} />
+            <Row icon="refresh-circle" title="Retake setup quiz" subtitle="Change gender, goal or level" last onPress={() => router.push('/hw/setup')} />
+          </Card>
+        </Section>
+      )}
 
       {/* Appearance */}
       <Section title="Appearance">

@@ -71,10 +71,11 @@ export function IntroSplash({ ready, onDone }: Props) {
   const bar = useSharedValue(0);
   const glint = useSharedValue(0);
   const exit = useSharedValue(0);
-  const startedAt = useRef(Date.now());
+  const startedAt = useRef(0);
   const leaving = useRef(false);
 
   useEffect(() => {
+    startedAt.current = Date.now();
     const out = Easing.out(Easing.cubic);
     white.value = withTiming(1, { duration: 650, easing: out });
     crown.value = withDelay(330, withSpring(1, { damping: 11, stiffness: 160 }));

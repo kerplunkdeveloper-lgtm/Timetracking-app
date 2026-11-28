@@ -25,7 +25,7 @@ import { IconButton, PressableScale, T } from '@/components/ui';
 import { WatchDial } from '@/components/WatchDial';
 import { WheelPicker } from '@/components/WheelPicker';
 import { clock, human, timeOfDay } from '@/lib/format';
-import { playClockTick, playCue, say } from '@/services/audio';
+import { playClockTick, playCountdown, playCue, say } from '@/services/audio';
 import { haptic } from '@/services/haptics';
 import { phrases } from '@/services/voice';
 import { useSettings } from '@/store/settings';
@@ -64,7 +64,9 @@ export function CountdownPanel() {
   const [s, setS] = useState(0);
   const [status, setStatus] = useState<Status>('idle');
   const [left, setLeft] = useState(0);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
+  const [totalSec, setTotalSec] = useState(0);
+  const [endTime, setEndTime] = useState(0);
   const endAt = useRef(0);
   const remainingAtPause = useRef(0);
   const total = useRef(0);
@@ -77,7 +79,7 @@ export function CountdownPanel() {
   const burst = useSharedValue(0);
 
   const chosen = m * 60 + s;
-  const warning = status === 'running' && left <= 10.05 && total.current > 15;
+  const warning = status === 'running' && left <= 10.05 && totalSec > 15;
   const ringColors = status === 'done' ? DONE : warning ? WARN : accent.gradient;
 
   // Keep the "ends at" preview fresh while choosing.
@@ -111,7 +113,8 @@ export function CountdownPanel() {
       const whole = Math.ceil(rem);
       if (whole !== lastWhole.current) {
         lastWhole.current = whole;
-        if (whole >= 1 && whole < Math.ceil(total.current)) playClockTick(whole);
+        const beeped = whole <= 3 && total.current > 4 && playCountdown(whole);
+        if (whole >= 1 && whole < Math.ceil(total.current) && !beeped) playClockTick(whole);
         if (whole <= 3 && whole >= 1) {
           say(phrases(useSettings.getState().voiceLang).count(whole), 'countdown', { interrupt: true });
           haptic.light();
@@ -154,7 +157,10 @@ export function CountdownPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status]);
 
-  useEffect(() => () => cancelNotif(), []);
+  useEffect(() => () => {
+    cancelNotif();
+    deactivateKeepAwake('bxc-quick').catch(() => {});
+  }, []);
 
   const animate = (remainingSec: number) => {
     cancelAnimation(progress);
@@ -165,8 +171,11 @@ export function CountdownPanel() {
   const start = (secs = chosen) => {
     if (secs <= 0) return;
     ensurePermission();
+    const targetEnd = Date.now() + secs * 1000;
     total.current = secs;
-    endAt.current = Date.now() + secs * 1000;
+    endAt.current = targetEnd;
+    setTotalSec(secs);
+    setEndTime(targetEnd);
     lastWhole.current = -1;
     burst.value = 0;
     setLeft(secs);
@@ -184,7 +193,9 @@ export function CountdownPanel() {
     haptic.medium();
   };
   const resume = () => {
-    endAt.current = Date.now() + remainingAtPause.current * 1000;
+    const targetEnd = Date.now() + remainingAtPause.current * 1000;
+    endAt.current = targetEnd;
+    setEndTime(targetEnd);
     lastWhole.current = -1;
     setStatus('running');
     animate(remainingAtPause.current);
@@ -203,8 +214,10 @@ export function CountdownPanel() {
   const addMinute = () => {
     haptic.select();
     total.current += 60;
+    setTotalSec(total.current);
     if (status === 'running') {
       endAt.current += 60000;
+      setEndTime(endAt.current);
       animate((endAt.current - Date.now()) / 1000);
     } else if (status === 'paused') {
       remainingAtPause.current += 60;
@@ -302,7 +315,7 @@ export function CountdownPanel() {
                   <>
                     <T variant="overline" muted style={{ marginBottom: 2 }}>{status === 'paused' ? 'Paused' : warning ? 'Final seconds' : 'Remaining'}</T>
                     <RollingDigits value={clock(left)} size={ring * 0.2} color={warning ? WARN[1] : c.text} weight="bold" digitWidth={0.52} sepWidth={0.24} lineHeight={1.3} />
-                    <T variant="caption" muted>of {human(total.current)}</T>
+                    <T variant="caption" muted>of {human(totalSec)}</T>
                   </>
                 )}
               </ProgressRing>
@@ -313,7 +326,7 @@ export function CountdownPanel() {
           <Animated.View entering={FadeInDown.delay(150)} exiting={FadeOut} style={[styles.endsPill, { backgroundColor: alpha(c.text, 0.06), marginTop: 18 }]}>
             <Ionicons name="flag-outline" size={12} color={c.textMuted} />
             <T variant="caption" muted>
-              {status === 'paused' ? 'Paused — ends when resumed' : `Ends at ${timeOfDay(endAt.current)}`}
+              {status === 'paused' ? 'Paused — ends when resumed' : `Ends at ${timeOfDay(endTime)}`}
             </T>
           </Animated.View>
         )}
@@ -322,7 +335,7 @@ export function CountdownPanel() {
       <View style={styles.controls}>
         <IconButton name="close" onPress={reset} size={60} iconSize={24} bg={alpha(c.text, 0.07)} accessibilityLabel="Reset" />
         {status === 'done' ? (
-          <GlowButton icon="refresh" colors={accent.gradient} onPress={() => start(total.current)} active={false} accessibilityLabel="Restart" />
+          <GlowButton icon="refresh" colors={accent.gradient} onPress={() => start(totalSec)} active={false} accessibilityLabel="Restart" />
         ) : (
           <GlowButton
             icon={status === 'running' ? 'pause' : 'play'}

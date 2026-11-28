@@ -14,7 +14,8 @@
       "infoPlist": {
         "UIBackgroundModes": [
           "audio"
-        ]
+        ],
+        "NSCameraUsageDescription": "Timera uses the camera for on-device AI posture and workout analysis and for your profile photo. Video never leaves your phone."
       }
     },
     "android": {
@@ -30,7 +31,8 @@
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.FOREGROUND_SERVICE",
-        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "android.permission.CAMERA"
       ],
       "predictiveBackGestureEnabled": false
     },
@@ -80,10 +82,11 @@
         "expo-image-picker",
         {
           "photosPermission": "Timera uses your photos to set your profile picture. It stays on your phone.",
-          "cameraPermission": "Timera uses the camera to take your profile picture. It stays on your phone.",
+          "cameraPermission": "Timera uses the camera for on-device AI posture and workout analysis and for your profile photo. Video never leaves your phone.",
           "microphonePermission": false
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true

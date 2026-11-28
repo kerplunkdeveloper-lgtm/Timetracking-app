@@ -494,4 +494,68 @@ function bubble(f0, amp = 1) {
   ),
 );
 
+// ===== Pro Coach — premium layered workout alerts =====
+// GO: rising filtered-noise whoosh into a bright major chime.
+// REST: soft airy down-sweep into a warm pad. FINISH: fanfare arpeggio + shimmer.
+function whoosh(len, up = true, amp = 1) {
+  const n = () => rnd();
+  let y = 0;
+  return (t) => {
+    const k = Math.min(1, t / len);
+    const cutoff = up ? 300 + 5200 * k * k : 5200 - 4800 * k;
+    const a = 1 - Math.exp((-TAU * cutoff) / SR);
+    y += a * (n() - y);
+    const env = up ? k * k * (t > len - 0.03 ? Math.max(0, (len - t) / 0.03) : 1) : Math.sin(Math.PI * k);
+    return amp * y * env;
+  };
+}
+function chimeChord(freqs, amp = 1, decay = 0.9) {
+  return (t) => {
+    let s = 0;
+    freqs.forEach((f, i) => {
+      s += Math.sin(TAU * f * t) * Math.exp(-t / decay) + 0.25 * Math.sin(TAU * f * 2.01 * t) * Math.exp(-t / (decay * 0.4)) + 0.08 * Math.sin(TAU * f * 3.98 * t) * Math.exp(-t / (decay * 0.2));
+      void i;
+    });
+    return (amp * s * Math.min(1, t / 0.004)) / freqs.length;
+  };
+}
+// countdown beeps — clean sine with soft attack (3, 2) and a higher final beep (1)
+const proBeep = (f, len, amp = 1) => (t) => {
+  const e = Math.min(1, t / 0.006) * (t > len - 0.04 ? Math.max(0, (len - t) / 0.04) : 1);
+  return amp * e * (Math.sin(TAU * f * t) + 0.12 * Math.sin(TAU * 2 * f * t)) * Math.exp(-t / (len * 1.6));
+};
+
+make('pro_go', 1.3, (b) => {
+  addVoice(b, 0, 0.32, whoosh(0.32, true, 0.55));
+  addVoice(b, 0.3, 1.0, chimeChord([C6, E6, G6], 1, 0.7));
+  addVoice(b, 0.3, 0.9, bell(C6 * 1.5, 0.25, 0.8));
+}, { verb: 0.2, room: 0.9 });
+make('pro_rest', 1.5, (b) => {
+  addVoice(b, 0, 0.5, whoosh(0.5, false, 0.35));
+  addVoice(b, 0.18, 1.2, chimeChord([E5, C5], 0.8, 0.9));
+  addVoice(b, 0.18, 1.2, pad(C5 / 2, 0.3, 1.1));
+}, { verb: 0.3, room: 1.1 });
+make('pro_finish', 2.8, (b) => {
+  addVoice(b, 0, 0.3, whoosh(0.3, true, 0.45));
+  [C5, E5, G5, C6, E6].forEach((f, i) => addVoice(b, 0.28 + i * 0.09, 1.6, chimeChord([f], 0.85, 0.7)));
+  addVoice(b, 0.75, 1.9, chimeChord([C6, E6, G6, C6 * 2], 1, 1.1));
+  addVoice(b, 0.75, 1.8, bell(C6 * 2, 0.2, 1.2));
+}, { verb: 0.3, room: 1.15 });
+make('pro_tick', 0.25, (b) => addVoice(b, 0, 0.12, proBeep(1318.5, 0.12, 0.7)), { verb: 0.08, peak: -4 });
+make('countdown_beep', 0.32, (b) => addVoice(b, 0, 0.18, proBeep(880, 0.18, 1)), { verb: 0.1, peak: -2 });
+make('countdown_last', 0.6, (b) => {
+  addVoice(b, 0, 0.42, proBeep(1760, 0.42, 1));
+  addVoice(b, 0, 0.42, proBeep(1318.5, 0.42, 0.35));
+}, { verb: 0.14, peak: -2 });
+
+// Notification sounds use the premium set (Android/iOS read these from the build).
+make('bxc_cue', 1.3, (b) => {
+  addVoice(b, 0, 0.3, whoosh(0.3, true, 0.5));
+  addVoice(b, 0.28, 1.0, chimeChord([C6, E6, G6], 1, 0.7));
+}, { verb: 0.2 });
+make('bxc_finish', 2.8, (b) => {
+  [C5, E5, G5, C6, E6].forEach((f, i) => addVoice(b, i * 0.09, 1.6, chimeChord([f], 0.85, 0.7)));
+  addVoice(b, 0.47, 1.9, chimeChord([C6, E6, G6, C6 * 2], 1, 1.1));
+}, { verb: 0.3 });
+
 console.log('Done.');

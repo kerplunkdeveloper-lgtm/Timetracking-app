@@ -1,19 +1,17 @@
 import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 
 import { GlassProvider, GlassScene } from '@/components/GlassTarget';
 import { TabBar } from '@/components/TabBar';
 import { useSettings } from '@/store/settings';
 
 function useHydrated() {
-  const [hydrated, setHydrated] = useState(useSettings.persist.hasHydrated());
-  useEffect(() => {
-    const unsub = useSettings.persist.onFinishHydration(() => setHydrated(true));
-    setHydrated(useSettings.persist.hasHydrated());
-    return unsub;
-  }, []);
-  return hydrated;
+  return useSyncExternalStore(
+    (cb) => useSettings.persist.onFinishHydration(cb),
+    () => useSettings.persist.hasHydrated(),
+    () => false,
+  );
 }
 
 export default function TabsLayout() {
@@ -35,6 +33,10 @@ export default function TabsLayout() {
         <Tabs.Screen name="quick" options={{ title: 'Quick' }} />
         <Tabs.Screen name="history" options={{ title: 'History' }} />
         <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
+        <Tabs.Screen name="workout" options={{ title: 'Training' }} />
+        <Tabs.Screen name="discover" options={{ title: 'Discover' }} />
+        <Tabs.Screen name="analysis" options={{ title: 'AI' }} />
+        <Tabs.Screen name="report" options={{ title: 'Report' }} />
       </Tabs>
     </GlassProvider>
   );

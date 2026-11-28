@@ -5,6 +5,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { goBack } from '@/lib/nav';
 import { DurationSheet } from '@/components/DurationSheet';
 import { PhaseTimeline } from '@/components/PhaseTimeline';
 import { RollingDigits } from '@/components/RollingDigits';
@@ -88,19 +89,19 @@ export default function EditorScreen() {
     if (!saved) return;
     haptic.success();
     toast({ message: existing ? 'Timer updated' : 'Timer created', icon: 'checkmark-circle' });
-    router.back();
+    goBack();
   };
 
   const onStart = () => {
     const saved = persist();
     if (!saved) return;
-    router.back();
+    goBack();
     setTimeout(() => router.push({ pathname: '/run', params: { id: saved.id } }), 60);
   };
 
   const onDelete = () => {
     const removed = remove(t.id);
-    router.back();
+    goBack();
     if (removed) toast({ message: `Deleted “${removed.name}”`, icon: 'trash-outline', actionLabel: 'Undo', onAction: () => restore(removed) });
   };
 
@@ -131,7 +132,7 @@ export default function EditorScreen() {
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {/* Header */}
       <View style={[styles.header, { paddingTop: Platform.OS === 'ios' ? 14 : insets.top + 8 }]}>
-        <IconButton name="close" onPress={() => router.back()} accessibilityLabel="Close" size={38} iconSize={20} />
+        <IconButton name="close" onPress={() => goBack()} accessibilityLabel="Close" size={38} iconSize={20} />
         <T variant="heading">{existing ? 'Edit timer' : 'New timer'}</T>
         <PressableScale onPress={onSave} style={[styles.saveBtn, { backgroundColor: a.base }]}>
           <T variant="bodyStrong" color={a.on}>Save</T>

@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { IntroSplash } from '@/components/IntroSplash';
+import { ModeTransitionHost } from '@/components/ModeTransition';
 import { ToastHost } from '@/components/Toast';
 import { UpdateHost } from '@/components/UpdatePrompt';
 import { configureAudio, warmUp } from '@/services/audio';
@@ -50,9 +51,24 @@ function Navigator() {
         <Stack.Screen name="achievements" />
         <Stack.Screen name="legal/[doc]" />
         <Stack.Screen name="profile" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="hw/routine/[id]" />
+        <Stack.Screen name="hw/exercise/[id]" />
+        <Stack.Screen name="hw/challenge/[id]" />
+        <Stack.Screen name="hw/play" options={{ presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false }} />
+        <Stack.Screen name="hw/setup" options={{ presentation: 'fullScreenModal', animation: 'fade_from_bottom' }} />
+        <Stack.Screen name="hw/diet" />
+        <Stack.Screen name="hw/bmi" />
+        <Stack.Screen name="hw/faq" />
+        <Stack.Screen name="hw/plan" />
+        <Stack.Screen name="hw/category/[key]" />
+        <Stack.Screen name="hw/edit/[id]" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="ai/live" options={{ presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false }} />
+        <Stack.Screen name="ai/report/[id]" />
+        <Stack.Screen name="ai/history" />
         <Stack.Screen name="sound-settings" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="onboarding" options={{ animation: 'fade', gestureEnabled: false }} />
       </Stack>
+      <ModeTransitionHost />
       <ToastHost />
     </>
   );

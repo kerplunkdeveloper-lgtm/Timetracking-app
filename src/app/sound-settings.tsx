@@ -1,19 +1,19 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Alert, BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useShallow } from 'zustand/react/shallow';
 
+import { goBack } from '@/lib/nav';
 import { BottomSheet } from '@/components/BottomSheet';
 import { Slider } from '@/components/Slider';
 import { toast } from '@/components/Toast';
 import { IconButton, PressableScale, T, Toggle } from '@/components/ui';
-import { configureAudio, previewClockTick, previewCue, previewTabBubble, previewVoice, warmUp } from '@/services/audio';
+import { configureAudio, previewClockTick, previewCountdown, previewCue, previewMusic, previewTabBubble, previewVoice, warmUp } from '@/services/audio';
 import { haptic } from '@/services/haptics';
-import { INTERVAL_SOUNDS, SOUND_CATEGORIES, type SoundId, soundById, TICK_STYLES } from '@/services/soundLibrary';
+import { INTERVAL_SOUNDS, MUSIC_TRACKS, SOUND_CATEGORIES, type SoundId, soundById, TICK_STYLES } from '@/services/soundLibrary';
 import { isLanguageAvailable, langInfo, VOICE_LANGS } from '@/services/voice';
 import { SOUND_DEFAULTS, type SoundSettings, useSettings } from '@/store/settings';
 import { alpha } from '@/theme/palette';
@@ -43,14 +43,14 @@ export default function SoundSettingsScreen() {
     warmUp(draft.intervalSound);
     haptic.success();
     toast({ message: 'Sound settings saved', icon: 'checkmark-circle' });
-    router.back();
+    goBack();
   };
 
   const close = () => {
-    if (!dirty) return router.back();
+    if (!dirty) return goBack();
     Alert.alert('Discard changes?', 'Your sound changes have not been saved.', [
       { text: 'Keep editing', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: () => router.back() },
+      { text: 'Discard', style: 'destructive', onPress: () => goBack() },
     ]);
   };
 
@@ -173,6 +173,8 @@ export default function SoundSettingsScreen() {
           <Divider />
 
           {/* Ticking */}
+          <ToggleRow title="3-2-1 countdown alert" hint="Premium beeps in the last 3 seconds" value={draft.countdownAlert} onChange={(countdownAlert) => { up({ countdownAlert }); if (countdownAlert) [3, 2, 1].forEach((n, i) => setTimeout(() => previewCountdown(n, draft), i * 700)); }} />
+          <Divider />
           <ToggleRow title="Ticking sound" hint="Ticks every second while running · stops on pause" value={draft.countdownBeeps} onChange={(countdownBeeps) => up({ countdownBeeps })} />
           <View style={styles.subSlider}>
             <Slider
@@ -246,6 +248,31 @@ export default function SoundSettingsScreen() {
               onChange={(uiVolume) => up({ uiVolume })}
               onCommit={(uiVolume) => previewTabBubble({ ...draft, uiVolume })}
             />
+          </View>
+        </Animated.View>
+
+        <Label>Workout music</Label>
+        <Animated.View entering={FadeInDown.delay(150).springify()} style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, paddingVertical: 6 }]}>
+          <ToggleRow title="Music during workouts" hint="Original tracks · lowers while the coach speaks" value={draft.musicEnabled} onChange={(musicEnabled) => up({ musicEnabled })} />
+          <View style={{ opacity: draft.musicEnabled ? 1 : 0.4 }} pointerEvents={draft.musicEnabled ? 'auto' : 'none'}>
+            {MUSIC_TRACKS.map((m) => {
+              const active = draft.musicTrack === m.id;
+              return (
+                <PressableScale key={m.id} onPress={() => { up({ musicTrack: m.id }); previewMusic(m.id, draft.volume * draft.musicVolume); }} scaleTo={0.98} style={[styles.libRow, { backgroundColor: active ? alpha(accent.base, dark ? 0.16 : 0.1) : c.surfaceAlt, borderColor: active ? accent.base : 'transparent' }]}>
+                  <View style={[styles.libIcon, { backgroundColor: active ? accent.base : alpha(c.text, 0.06) }]}>
+                    <Ionicons name={m.icon as never} size={20} color={active ? accent.on : c.textMuted} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.libName, { color: c.text }]}>{m.name}</Text>
+                    <T variant="caption" muted>{m.genre} · {m.bpm} BPM</T>
+                  </View>
+                  {active && <Ionicons name="checkmark-circle" size={22} color={accent.base} />}
+                </PressableScale>
+              );
+            })}
+            <View style={styles.subSlider}>
+              <Slider value={draft.musicVolume} onChange={(musicVolume) => up({ musicVolume })} onCommit={(musicVolume) => previewMusic(draft.musicTrack, draft.volume * musicVolume)} />
+            </View>
           </View>
         </Animated.View>
 

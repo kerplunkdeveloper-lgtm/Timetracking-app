@@ -6,6 +6,7 @@ import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native
 import Animated, { FadeInDown, useSharedValue, withDelay, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { goBack } from '@/lib/nav';
 import { Confetti } from '@/components/Confetti';
 import { Medal } from '@/components/Medal';
 import { ProgressRing } from '@/components/ProgressRing';
@@ -52,7 +53,7 @@ export default function SummaryScreen() {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg }}>
         <T variant="heading">Session not found</T>
-        <Button title="Close" variant="secondary" onPress={() => router.back()} style={{ marginTop: 16 }} />
+        <Button title="Close" variant="secondary" onPress={() => goBack()} style={{ marginTop: 16 }} />
       </View>
     );
   }
@@ -63,7 +64,7 @@ export default function SummaryScreen() {
   const close = () => {
     if (note !== (session.note ?? '')) update(session.id, { note: note.trim() || undefined });
     if (isFresh) router.dismissTo('/');
-    else router.back();
+    else goBack();
   };
 
   const stats = [
@@ -73,7 +74,7 @@ export default function SummaryScreen() {
     { icon: 'flame', label: 'Calories', value: `${session.calories} kcal`, color: '#FF7A3D' },
     session.amrapRounds !== undefined
       ? { icon: 'infinite', label: 'AMRAP rounds', value: `${session.amrapRounds}`, color: PHASE_COLORS.setRest }
-      : { icon: 'repeat', label: 'Rounds', value: `${session.roundsCompleted}/${session.totalRounds}`, color: PHASE_COLORS.setRest },
+      : { icon: session.kind === 'workout' ? 'list' : 'repeat', label: session.kind === 'workout' ? 'Exercises' : 'Rounds', value: `${session.roundsCompleted}/${session.totalRounds}`, color: PHASE_COLORS.setRest },
     { icon: 'trending-up', label: 'Streak', value: `${streak} day${streak === 1 ? '' : 's'}`, color: PHASE_COLORS.prepare },
   ];
 
@@ -90,7 +91,7 @@ export default function SummaryScreen() {
               accessibilityLabel="Delete session"
               onPress={() => {
                 const removed = remove(session.id);
-                router.back();
+                goBack();
                 if (removed) toast({ message: 'Session deleted', icon: 'trash-outline', actionLabel: 'Undo', onAction: () => restore(removed) });
               }}
             />

@@ -13,23 +13,27 @@ interface Piece {
   round: boolean;
 }
 
+const hash = (n: number) => {
+  const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
+  return x - Math.floor(x);
+};
+
 /** Lightweight celebratory burst — pure Reanimated, no extra dependency. */
 export function Confetti({ colors, count = 46 }: { colors: string[]; count?: number }) {
   const { width, height } = useWindowDimensions();
   const pieces = useMemo<Piece[]>(
     () =>
       Array.from({ length: count }, (_, i) => ({
-        x: Math.random() * width,
-        drift: (Math.random() - 0.5) * 160,
-        size: 6 + Math.random() * 8,
+        x: hash(i * 7 + 1) * width,
+        drift: (hash(i * 7 + 2) - 0.5) * 160,
+        size: 6 + hash(i * 7 + 3) * 8,
         color: colors[i % colors.length],
-        delay: Math.random() * 450,
-        spin: (Math.random() - 0.5) * 1080,
-        duration: 1800 + Math.random() * 1400,
-        round: Math.random() > 0.6,
+        delay: hash(i * 7 + 4) * 450,
+        spin: (hash(i * 7 + 5) - 0.5) * 1080,
+        duration: 1800 + hash(i * 7 + 6) * 1400,
+        round: hash(i * 7 + 7) > 0.6,
       })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [count, width],
+    [count, width, colors],
   );
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>

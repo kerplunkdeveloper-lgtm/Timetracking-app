@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 
 import { initials, useProfile } from '@/store/profile';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -27,7 +26,7 @@ export function Avatar({ size = 40, ring = false, uri, name }: Props) {
   const inner = size - pad * 2 - (ring ? Math.max(2, size * 0.035) * 2 : 0);
 
   const face = src ? (
-    <Image source={{ uri: src }} style={{ width: inner, height: inner, borderRadius: inner / 2 }} contentFit="cover" transition={200} />
+    <Image source={{ uri: src }} style={{ width: inner, height: inner, borderRadius: inner / 2 }} resizeMode="cover" />
   ) : (
     <LinearGradient colors={accent.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.center, { width: inner, height: inner, borderRadius: inner / 2 }]}>
       {label ? (

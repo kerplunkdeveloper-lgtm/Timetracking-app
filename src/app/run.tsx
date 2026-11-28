@@ -30,6 +30,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { goBack } from '@/lib/nav';
 import { BottomSheet } from '@/components/BottomSheet';
 import { RollingDigits } from '@/components/RollingDigits';
 import { Button, T } from '@/components/ui';
@@ -162,14 +163,16 @@ export default function RunScreen() {
   );
 
   const requestClose = () => {
-    if (e.status === 'ready' || e.status === 'finished') router.back();
+    if (e.status === 'ready' || e.status === 'finished') goBack();
     else {
       if (e.status === 'running') e.pause();
       setConfirmEnd(true);
     }
   };
   const requestCloseRef = useRef(requestClose);
-  requestCloseRef.current = requestClose;
+  useEffect(() => {
+    requestCloseRef.current = requestClose;
+  });
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       requestCloseRef.current();
@@ -181,7 +184,9 @@ export default function RunScreen() {
   // ---- lock-screen live timer ----
   const liveTimer = useSettings((st) => st.liveTimer);
   const engineRef = useRef(e);
-  engineRef.current = e;
+  useEffect(() => {
+    engineRef.current = e;
+  });
   useEffect(() => {
     if (!timer || !liveTimer || (e.status !== 'running' && e.status !== 'paused')) {
       hideLive();
@@ -232,7 +237,7 @@ export default function RunScreen() {
       const badges = useAchievements.getState().sync().join(',');
       router.replace({ pathname: '/summary', params: { id: session.id, fresh: '1', badges } });
     } else {
-      router.back();
+      goBack();
     }
   };
 
@@ -293,7 +298,7 @@ export default function RunScreen() {
     return (
       <View style={[styles.center, { flex: 1, backgroundColor: c.bg }]}>
         <T variant="heading">Timer not found</T>
-        <Button title="Go back" variant="secondary" onPress={() => router.back()} style={{ marginTop: 16 }} />
+        <Button title="Go back" variant="secondary" onPress={() => goBack()} style={{ marginTop: 16 }} />
       </View>
     );
   }
@@ -513,7 +518,7 @@ export default function RunScreen() {
               setConfirmEnd(false);
               saved.current = true;
               e.finish(false);
-              router.back();
+              goBack();
             }}
           />
         </View>

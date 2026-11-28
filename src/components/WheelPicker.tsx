@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { type NativeScrollEvent, type NativeSyntheticEvent, StyleSheet, View } from 'react-native';
 import Animated, {
   type SharedValue,
@@ -33,7 +33,7 @@ export function WheelPicker({ values, value, onChange, format = (v) => String(v)
   const ref = useAnimatedRef<Animated.ScrollView>();
   const y = useSharedValue(Math.max(0, values.indexOf(value)) * ITEM_H);
   const lastIndex = useSharedValue(Math.max(0, values.indexOf(value)));
-  const initial = useRef(Math.max(0, values.indexOf(value)) * ITEM_H);
+  const [initialOffset] = useState(() => Math.max(0, values.indexOf(value)) * ITEM_H);
 
   useEffect(() => {
     const i = values.indexOf(value);
@@ -72,7 +72,7 @@ export function WheelPicker({ values, value, onChange, format = (v) => String(v)
         snapToInterval={ITEM_H}
         decelerationRate="fast"
         showsVerticalScrollIndicator={false}
-        contentOffset={{ x: 0, y: initial.current }}
+        contentOffset={{ x: 0, y: initialOffset }}
         contentContainerStyle={{ paddingVertical: ITEM_H * 2 }}
         onMomentumScrollEnd={settle}
         onScrollEndDrag={(e) => {

@@ -5,7 +5,7 @@ import { cancelAnimation, Easing, useSharedValue, withTiming } from 'react-nativ
 
 import { buildPhases, estimateCalories, phaseAt, totalDuration } from '@/lib/sequence';
 import { uid } from '@/lib/id';
-import { playClockTick, playCue, say, stopVoice } from '@/services/audio';
+import { pauseMusic, playClockTick, playCountdown, playCue, resumeMusic, say, startMusic, stopMusic, stopVoice } from '@/services/audio';
 import { haptic } from '@/services/haptics';
 import { phrases, spokenDuration } from '@/services/voice';
 import { cancelPhaseAlerts, schedulePhaseAlerts } from '@/services/notifications';
@@ -147,6 +147,7 @@ export function useWorkoutEngine(timer: WorkoutTimer | undefined) {
         stopVoice();
       }
       cancelPhaseAlerts();
+      stopMusic();
       deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => {});
     },
     [total, currentPosition, phaseProgress, totalProgress],
@@ -185,7 +186,9 @@ export function useWorkoutEngine(timer: WorkoutTimer | undefined) {
       if (whole !== s.lastWhole) {
         s.lastWhole = whole;
         const firstSecond = whole >= Math.ceil(p.seconds); // the phase-start cue already plays here
-        if (!caughtUp && !firstSecond && whole >= 1) {
+        // Final 3 seconds: premium countdown beeps (falls back to the tick-tock if off).
+        const beeped = !caughtUp && whole <= 3 && p.seconds > 4 && playCountdown(whole);
+        if (!caughtUp && !firstSecond && whole >= 1 && !beeped) {
           // Continuous tick-tock every second. It stops on pause automatically,
           // because this loop only runs while the workout is running.
           playClockTick(whole);
@@ -245,6 +248,7 @@ export function useWorkoutEngine(timer: WorkoutTimer | undefined) {
     () => () => {
       cancelPhaseAlerts();
       stopVoice();
+      stopMusic();
       deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => {});
     },
     [],
@@ -264,6 +268,7 @@ export function useWorkoutEngine(timer: WorkoutTimer | undefined) {
     setPosition(0);
     setRunStatus('running');
     animateRing(0, true);
+    startMusic();
     if (useSettings.getState().keepAwake) activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {});
   }, [phases, animateRing]);
 
@@ -276,6 +281,7 @@ export function useWorkoutEngine(timer: WorkoutTimer | undefined) {
     animateRing(s.accum, false);
     haptic.medium();
     stopVoice();
+    pauseMusic();
     say(voice().paused);
   }, [currentPosition, animateRing]);
 
@@ -287,6 +293,7 @@ export function useWorkoutEngine(timer: WorkoutTimer | undefined) {
     setRunStatus('running');
     animateRing(s.accum, true);
     haptic.medium();
+    resumeMusic();
     say(voice().resume, 'general', { interrupt: true });
   }, [animateRing]);
 

@@ -1,7 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { File, Paths } from 'expo-file-system';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+
+import { getFileSystem } from '@/lib/optionalNative';
 
 /**
  * Local-only profile. The name lives in AsyncStorage and the photo is copied
@@ -20,9 +21,10 @@ interface ProfileState {
 }
 
 function deleteQuietly(uri: string | null) {
-  if (!uri) return;
+  const fsm = getFileSystem();
+  if (!uri || !fsm) return;
   try {
-    const f = new File(uri);
+    const f = new fsm.File(uri);
     if (f.exists) f.delete();
   } catch {
     // already gone
@@ -39,8 +41,14 @@ export const useProfile = create<ProfileState>()(
       setName: (name) => set({ name: name.trim().slice(0, 24) }),
       setAvatarFrom: async (pickedUri) => {
         // A unique file name also refreshes any image cache.
-        const dest = new File(Paths.document, `avatar-${Date.now()}.jpg`);
-        await new File(pickedUri).copy(dest);
+        const fsm = getFileSystem();
+        if (!fsm) {
+          // No file system module: keep the picker's own uri.
+          set({ avatarUri: pickedUri });
+          return;
+        }
+        const dest = new fsm.File(fsm.Paths.document, `avatar-${Date.now()}.jpg`);
+        await new fsm.File(pickedUri).copy(dest);
         const old = get().avatarUri;
         set({ avatarUri: dest.uri });
         deleteQuietly(old);

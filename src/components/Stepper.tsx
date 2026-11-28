@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { haptic } from '@/services/haptics';
@@ -22,7 +22,12 @@ export function Stepper({ value, onChange, min = 1, max = 99, color, step: stepS
   const { c, accent } = useTheme();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const current = useRef(value);
-  current.current = value;
+  useEffect(() => {
+    current.current = value;
+  }, [value]);
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
 
   const step = (dir: 1 | -1) => {
     const next = Math.min(max, Math.max(min, current.current + dir * stepSize));

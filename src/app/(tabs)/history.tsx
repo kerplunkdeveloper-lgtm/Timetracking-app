@@ -11,11 +11,10 @@ import { SwipeRow } from '@/components/SwipeRow';
 import { toast } from '@/components/Toast';
 import { Card, IconButton, PressableScale, Segmented, T } from '@/components/ui';
 import { clock, dayLabel, human, monthShort, startOfDay, timeOfDay } from '@/lib/format';
-import { evaluate } from '@/lib/achievements';
 import { KIND_INFO } from '@/lib/presets';
 import { bestStreak, currentStreak, dayMap, groupByDay, sessionsBetween, startOfWeek, totals, weekBuckets } from '@/lib/stats';
 import { useHistory } from '@/store/history';
-import { useAchievements } from '@/store/achievements';
+import { useAchievementList, useAchievements } from '@/store/achievements';
 import { useSettings } from '@/store/settings';
 import { alpha } from '@/theme/palette';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -30,7 +29,7 @@ export default function HistoryScreen() {
   const { remove, restore } = useHistory.getState();
   const goal = useSettings((s) => s.weeklyGoalMinutes);
   const [range, setRange] = useState<Range>('week');
-  const [weekAnchor, setWeekAnchor] = useState(startOfWeek(Date.now()));
+  const [weekAnchor, setWeekAnchor] = useState(() => startOfWeek(Date.now()));
   const [monthAnchor, setMonthAnchor] = useState(() => {
     const d = new Date();
     return { y: d.getFullYear(), m: d.getMonth() };
@@ -62,14 +61,15 @@ export default function HistoryScreen() {
   }, [inRange, accentFor]);
   const groups = useMemo(() => groupByDay(listed), [listed]);
   const unlockedAt = useAchievements((st) => st.unlocked);
+  const allBadges = useAchievementList();
   const badges = useMemo(() => {
-    const list = evaluate(sessions, goal);
+    const list = allBadges;
     const recent = list
       .filter((b) => b.done)
       .sort((x, y) => (unlockedAt[y.id] ?? 0) - (unlockedAt[x.id] ?? 0))
       .slice(0, 4);
     return { done: list.filter((b) => b.done).length, total: list.length, recent };
-  }, [sessions, goal, unlockedAt]);
+  }, [allBadges, unlockedAt]);
 
   const rangeLabel =
     range === 'week'

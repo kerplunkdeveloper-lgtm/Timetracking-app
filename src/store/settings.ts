@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
-import type { SoundId, TickStyle } from '@/services/soundLibrary';
+import type { MusicId, SoundId, TickStyle } from '@/services/soundLibrary';
 import type { VoiceLang } from '@/services/voice';
 import type { AppAccentKey, Reminder, ThemeMode } from '@/types';
 
@@ -33,12 +33,18 @@ export interface SoundSettings {
   mixWithMusic: boolean;
   /** Bubble sound when switching tabs. */
   uiSounds: boolean;
+  /** Premium 3-2-1 countdown beeps at the end of each interval. */
+  countdownAlert: boolean;
+  /** Background workout music. */
+  musicEnabled: boolean;
+  musicTrack: MusicId;
+  musicVolume: number;
   uiVolume: number;
 }
 
 export const SOUND_DEFAULTS: SoundSettings = {
   volume: 0.9,
-  intervalSound: 'studio',
+  intervalSound: 'pro',
   voiceEnabled: true,
   voiceLang: 'en',
   voiceCountdown: true,
@@ -55,13 +61,21 @@ export const SOUND_DEFAULTS: SoundSettings = {
   haptics: true,
   mixWithMusic: true,
   uiSounds: true,
+  countdownAlert: true,
+  musicEnabled: true,
+  musicTrack: 'pulse',
+  musicVolume: 0.45,
   uiVolume: 0.4,
 };
 
 type Actions = 'set' | 'patch' | 'resetSounds' | 'upsertReminder' | 'removeReminder';
 
+export type AppMode = 'timers' | 'workout';
+
 export interface SettingsState extends SoundSettings {
   themeMode: ThemeMode;
+  /** Timers app or Home Workout app (switched in Settings). */
+  appMode: AppMode;
   accent: AppAccentKey;
   /** Global mute toggled from the workout screen. */
   soundsEnabled: boolean;
@@ -87,6 +101,7 @@ export const useSettings = create<SettingsState>()(
     (set) => ({
       ...SOUND_DEFAULTS,
       themeMode: 'system',
+      appMode: 'timers',
       accent: 'ember',
       soundsEnabled: true,
       keepAwake: true,

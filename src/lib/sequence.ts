@@ -88,6 +88,7 @@ const MET: Record<TimerKind, number> = {
   boxing: 7.8,
   stretch: 2.5,
   custom: 6.5,
+  workout: 6,
 };
 
 /** Rough calorie estimate using MET values (work) and light activity (rest). */

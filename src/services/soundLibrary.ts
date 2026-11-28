@@ -2,6 +2,7 @@
 // Metro needs static require() calls, so every file is listed explicitly.
 
 export type SoundId =
+  | 'pro'
   | 'studio'
   | 'kettlebell'
   | 'digital'
@@ -20,7 +21,7 @@ export type SoundId =
   | 'zen'
   | 'arcade';
 
-export type TickId = 'studio' | 'arena' | 'digital' | 'zen';
+export type TickId = 'studio' | 'arena' | 'digital' | 'zen' | 'pro';
 
 export interface IntervalSound {
   id: SoundId;
@@ -34,9 +35,20 @@ export interface IntervalSound {
   finish: number;
 }
 
-export const SOUND_CATEGORIES = ['Gym', 'Combat', 'Team sports', 'Racing & endurance', 'Mind & body', 'Fun'] as const;
+export const SOUND_CATEGORIES = ['Premium', 'Gym', 'Combat', 'Team sports', 'Racing & endurance', 'Mind & body', 'Fun'] as const;
 
 export const INTERVAL_SOUNDS: IntervalSound[] = [
+  {
+    id: 'pro',
+    name: 'Pro Coach',
+    sport: 'Premium workout alerts',
+    category: 'Premium',
+    icon: 'sparkles',
+    tick: 'pro',
+    go: require('../../assets/sounds/pro_go.wav'),
+    rest: require('../../assets/sounds/pro_rest.wav'),
+    finish: require('../../assets/sounds/pro_finish.wav'),
+  },
   {
     id: 'studio',
     name: 'Studio Marimba',
@@ -231,7 +243,24 @@ export const TICK_SOUNDS: Record<TickId, number> = {
   arena: require('../../assets/sounds/arena_tick.wav'),
   digital: require('../../assets/sounds/digital_tick.wav'),
   zen: require('../../assets/sounds/zen_tick.wav'),
+  pro: require('../../assets/sounds/pro_tick.wav'),
 };
+
+/** Premium 3-2-1 countdown: two beeps then a higher final beep. */
+export const COUNTDOWN_SOUNDS = {
+  beep: require('../../assets/sounds/countdown_beep.wav'),
+  last: require('../../assets/sounds/countdown_last.wav'),
+};
+
+/** Original royalty-free workout music loops (assets/music, scripts/generate-music.mjs). */
+export type MusicId = 'pulse' | 'drive' | 'power' | 'flow';
+export const MUSIC_TRACKS: { id: MusicId; name: string; genre: string; bpm: number; icon: string; source: number }[] = [
+  { id: 'pulse', name: 'Pulse', genre: 'EDM · HIIT energy', bpm: 128, icon: 'flash', source: require('../../assets/music/music_pulse.wav') },
+  { id: 'drive', name: 'Drive', genre: 'Synthwave · steady cardio', bpm: 110, icon: 'car-sport', source: require('../../assets/music/music_drive.wav') },
+  { id: 'power', name: 'Power', genre: 'Trap · strength sets', bpm: 140, icon: 'barbell', source: require('../../assets/music/music_power.wav') },
+  { id: 'flow', name: 'Flow', genre: 'Lo-fi · yoga & stretch', bpm: 84, icon: 'leaf', source: require('../../assets/music/music_flow.wav') },
+];
+export const musicById = (id: string) => MUSIC_TRACKS.find((m) => m.id === id) ?? MUSIC_TRACKS[0];
 
 export type TickStyle = 'watch' | 'metronome' | 'pulse';
 

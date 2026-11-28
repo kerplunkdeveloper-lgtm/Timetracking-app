@@ -1,16 +1,16 @@
-import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { goBack } from '@/lib/nav';
 import { BottomSheet } from '@/components/BottomSheet';
 import { Medal } from '@/components/Medal';
 import { ProgressRing } from '@/components/ProgressRing';
-import { IconButton, PressableScale, T } from '@/components/ui';
-import { type AchievementStatus, evaluate, TIER_COLORS, type Tier } from '@/lib/achievements';
+import { IconButton, PressableScale, Segmented, T } from '@/components/ui';
+import { type AchievementGroup, type AchievementStatus, TIER_COLORS, type Tier } from '@/lib/achievements';
 import { dayLabel } from '@/lib/format';
-import { useAchievements } from '@/store/achievements';
+import { useAchievementList, useAchievements } from '@/store/achievements';
 import { useHistory } from '@/store/history';
 import { useSettings } from '@/store/settings';
 import { alpha } from '@/theme/palette';
@@ -36,7 +36,9 @@ export default function AchievementsScreen() {
     useAchievements.getState().sync();
   }, [sessions, goal]);
 
-  const list = useMemo(() => evaluate(sessions, goal), [sessions, goal]);
+  const all = useAchievementList();
+  const [group, setGroup] = useState<'all' | AchievementGroup>('all');
+  const list = useMemo(() => (group === 'all' ? all : all.filter((x) => (x.group ?? 'training') === group)), [all, group]);
   const done = list.filter((a) => a.done).length;
   const ring = useSharedValue(0);
   useEffect(() => {
@@ -46,7 +48,7 @@ export default function AchievementsScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-        <IconButton name="chevron-back" onPress={() => router.back()} size={40} accessibilityLabel="Back" />
+        <IconButton name="chevron-back" onPress={() => goBack()} size={40} accessibilityLabel="Back" />
         <T variant="heading">Achievements</T>
         <View style={{ width: 40 }} />
       </View>
@@ -65,9 +67,23 @@ export default function AchievementsScreen() {
           </View>
         </Animated.View>
 
+        <View style={{ marginTop: 16 }}>
+          <Segmented
+            value={group}
+            onChange={setGroup}
+            options={[
+              { value: 'all', label: 'All' },
+              { value: 'training', label: 'Timers' },
+              { value: 'workout', label: 'Workout' },
+              { value: 'diet', label: 'Diet' },
+            ]}
+          />
+        </View>
+
         {TIERS.map(({ tier, title }) => {
           const items = list.filter((a) => a.tier === tier);
           const got = items.filter((a) => a.done).length;
+          if (!items.length) return null;
           return (
             <View key={tier} style={{ marginTop: 22 }}>
               <View style={styles.tierHead}>

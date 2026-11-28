@@ -1,8 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Application from 'expo-application';
 import Constants from 'expo-constants';
-import * as Updates from 'expo-updates';
 import { Platform } from 'react-native';
+
+import { getApplication, getUpdates } from '@/lib/optionalNative';
 
 /**
  * Two update paths:
@@ -37,7 +37,7 @@ export interface OtaUpdate {
 export type AvailableUpdate = ApkUpdate | OtaUpdate;
 
 export function currentVersion(): string {
-  return Application.nativeApplicationVersion ?? Constants.expoConfig?.version ?? '0.0.0';
+  return getApplication()?.nativeApplicationVersion ?? Constants.expoConfig?.version ?? '0.0.0';
 }
 
 /** Semantic compare: returns >0 when a is newer than b. */
@@ -93,7 +93,8 @@ export async function checkApkUpdate(): Promise<ApkUpdate | null> {
 
 /** Checks EAS Update and downloads a new bundle if there is one. True when ready to apply. */
 export async function fetchOtaUpdate(): Promise<boolean> {
-  if (!Updates.isEnabled || __DEV__) return false;
+  const Updates = getUpdates();
+  if (!Updates || !Updates.isEnabled || __DEV__) return false;
   const check = await Updates.checkForUpdateAsync();
   if (!check.isAvailable) return false;
   const fetched = await Updates.fetchUpdateAsync();
@@ -101,7 +102,7 @@ export async function fetchOtaUpdate(): Promise<boolean> {
 }
 
 export async function applyOtaUpdate() {
-  await Updates.reloadAsync();
+  await getUpdates()?.reloadAsync();
 }
 
 // ---- "Later" snooze (per version) ----

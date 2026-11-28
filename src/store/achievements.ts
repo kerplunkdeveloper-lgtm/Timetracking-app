@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useMemo } from 'react';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
@@ -6,6 +7,7 @@ import { evaluate } from '@/lib/achievements';
 
 import { useHistory } from './history';
 import { useSettings } from './settings';
+import { useWorkout } from './workout';
 
 interface AchievementsState {
   /** id → unlock timestamp */
@@ -24,7 +26,8 @@ export const useAchievements = create<AchievementsState>()(
       sync: () => {
         const sessions = useHistory.getState().sessions;
         const goal = useSettings.getState().weeklyGoalMinutes;
-        const status = evaluate(sessions, goal);
+        const w = useWorkout.getState();
+        const status = evaluate(sessions, goal, { challengeDays: w.challengeDays, planDays: w.planDays, dietChecks: w.dietChecks });
         const known = get().unlocked;
         const fresh = status.filter((a) => a.done && !known[a.id]).map((a) => a.id);
         if (fresh.length) {
@@ -43,7 +46,7 @@ export const useAchievements = create<AchievementsState>()(
  * Waits until history, settings and achievements have all loaded from storage.
  */
 export function syncSilentlyWhenReady() {
-  const stores = [useHistory, useSettings, useAchievements];
+  const stores = [useHistory, useSettings, useAchievements, useWorkout];
   let done = false;
   const run = () => {
     if (done || !stores.every((s) => s.persist.hasHydrated())) return;
@@ -53,4 +56,14 @@ export function syncSilentlyWhenReady() {
   const unsubs = stores.map((s) => s.persist.onFinishHydration(run));
   run();
   return () => unsubs.forEach((u) => u());
+}
+
+/** All badge statuses with every data source (training + home workout + diet), reactive. */
+export function useAchievementList() {
+  const sessions = useHistory((s) => s.sessions);
+  const goal = useSettings((s) => s.weeklyGoalMinutes);
+  const challengeDays = useWorkout((s) => s.challengeDays);
+  const planDays = useWorkout((s) => s.planDays);
+  const dietChecks = useWorkout((s) => s.dietChecks);
+  return useMemo(() => evaluate(sessions, goal, { challengeDays, planDays, dietChecks }), [sessions, goal, challengeDays, planDays, dietChecks]);
 }
