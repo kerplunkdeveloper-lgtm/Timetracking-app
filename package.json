@@ -1,6 +1,6 @@
 {
   "name": "bxc-track",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/exo-2": "^0.4.2",
@@ -48,6 +48,7 @@
     "react-native-vision-camera-resizer": "^5.2.5",
     "react-native-vision-camera-worklets": "^5.2.5",
     "react-native-web": "^0.21.4",
+    "react-native-webview": "14.0.1",
     "react-native-worklets": "0.13.0",
     "zustand": "^5.1.0"
   },
@@ -64,7 +65,7 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
-    "generate:assets": "node scripts/generate-sounds.mjs && node scripts/generate-icons.mjs"
+    "generate:assets": "node scripts/generate-sounds.mjs && node scripts/generate-music.mjs"
   },
   "private": true
 }

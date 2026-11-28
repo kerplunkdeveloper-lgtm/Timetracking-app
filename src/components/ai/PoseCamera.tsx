@@ -4,14 +4,17 @@ import { Platform, StyleSheet, TurboModuleRegistry, View } from 'react-native';
 
 import type { Pose } from '@/ai/pose';
 
+import { WebPoseCamera } from './WebPoseCamera';
+
 export interface PoseCameraProps {
   facing: 'front' | 'back';
   active: boolean;
   mirror: boolean;
   onPose: (pose: Pose | null) => void;
   onError?: (message: string) => void;
-  /** Web only: reports the real video aspect. */
+  /** Reports the real camera frame aspect (WebView engine). */
   onAspect?: (aspect: number) => void;
+  onStatus?: (status: 'starting' | 'loading-ai' | 'ready') => void;
 }
 
 type VC = typeof import('react-native-vision-camera');
@@ -35,9 +38,28 @@ function loadModules() {
   return mods;
 }
 
+function webViewAvailable() {
+  try {
+    return !!TurboModuleRegistry.get('RNCWebViewModule');
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Which tracking engine this build can run:
+ * - `native`: VisionCamera + ML Kit / Apple Vision (fastest; needs the new APK)
+ * - `webview`: camera + MediaPipe inside a WebView (works in Expo Go)
+ */
+export function poseEngine(): 'native' | 'webview' | null {
+  if (loadModules()) return 'native';
+  if (webViewAvailable()) return 'webview';
+  return null;
+}
+
 /** True when real camera tracking is available in this build. */
 export function poseCameraAvailable() {
-  return !!loadModules();
+  return poseEngine() !== null;
 }
 
 /** Frame aspect (width / height) of the portrait analysis stream. */
@@ -45,11 +67,12 @@ const ASPECT = 3 / 4;
 
 export function PoseCamera(props: PoseCameraProps) {
   const m = loadModules();
-  if (!m) return null;
-  return <Live {...props} vc={m.vc} np={m.np} />;
+  if (m) return <Live {...props} vc={m.vc} np={m.np} />;
+  if (webViewAvailable()) return <WebPoseCamera {...props} />;
+  return null;
 }
 
-function Live({ facing, active, mirror, onPose, onError, vc, np }: PoseCameraProps & { vc: VC; np: NP }) {
+function Live({ facing, active, mirror, onPose, onError, onStatus, vc, np }: PoseCameraProps & { vc: VC; np: NP }) {
   const { hasPermission, requestPermission } = vc.useCameraPermission();
   const device = vc.useCameraDevice(facing);
   const runner = vc.useAsyncRunner();
@@ -73,7 +96,10 @@ function Live({ facing, active, mirror, onPose, onError, vc, np }: PoseCameraPro
         await pose.initialize('');
         // A gate-free config: we only need the landmarks; scoring happens in JS.
         pose.loadExercise({ ...np.MOUNTAIN_POSE_CONFIG, postureFamily: 'none', formRules: [] });
-        if (alive) setReady(true);
+        if (alive) {
+          setReady(true);
+          onStatus?.('ready');
+        }
       } catch {
         onError?.('Could not start pose tracking on this device');
       }

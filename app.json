@@ -3,7 +3,7 @@
     "name": "Timera",
     "slug": "bxc-track",
     "scheme": "bxctrack",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -21,7 +21,7 @@
     "android": {
       "package": "com.bxc.track",
       "adaptiveIcon": {
-        "backgroundColor": "#000000",
+        "backgroundColor": "#EB3A02",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -56,10 +56,10 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 1,
           "resizeMode": "contain",
-          "backgroundColor": "#000000",
+          "backgroundColor": "#EB3A02",
           "dark": {
             "image": "./assets/splash-icon.png",
-            "backgroundColor": "#000000"
+            "backgroundColor": "#EB3A02"
           }
         }
       ],

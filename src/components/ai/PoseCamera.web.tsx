@@ -11,11 +11,16 @@ export interface PoseCameraProps {
   onPose: (pose: Pose | null) => void;
   onError?: (message: string) => void;
   onAspect?: (aspect: number) => void;
+  onStatus?: (status: 'starting' | 'loading-ai' | 'ready') => void;
 }
 
 const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3';
 const WASM = `${CDN}/wasm`;
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+
+export function poseEngine(): 'native' | 'webview' | null {
+  return poseCameraAvailable() ? 'webview' : null;
+}
 
 export function poseCameraAvailable() {
   return typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
@@ -33,11 +38,11 @@ const loadEsm = new Function('url', 'return import(url)') as (url: string) => Pr
 
 type Landmarker = { detectForVideo: (v: HTMLVideoElement, t: number) => { landmarks: { x: number; y: number; visibility?: number }[][] }; close: () => void };
 
-export function PoseCamera({ facing, active, mirror, onPose, onError, onAspect }: PoseCameraProps) {
+export function PoseCamera({ facing, active, mirror, onPose, onError, onAspect, onStatus }: PoseCameraProps) {
   const video = useRef<HTMLVideoElement | null>(null);
-  const cb = useRef({ onPose, mirror, facing, onAspect });
+  const cb = useRef({ onPose, mirror, facing, onAspect, onStatus });
   useEffect(() => {
-    cb.current = { onPose, mirror, facing, onAspect };
+    cb.current = { onPose, mirror, facing, onAspect, onStatus };
   });
 
   useEffect(() => {
@@ -69,6 +74,7 @@ export function PoseCamera({ facing, active, mirror, onPose, onError, onAspect }
         })) as unknown as Landmarker;
         if (!alive) return landmarker.close();
         cb.current.onAspect?.(v.videoWidth / Math.max(1, v.videoHeight));
+        cb.current.onStatus?.('ready');
         const loop = () => {
           if (!alive) return;
           raf = requestAnimationFrame(loop);

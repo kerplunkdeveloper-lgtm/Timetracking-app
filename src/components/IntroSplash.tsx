@@ -1,53 +1,58 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import Animated, {
-  Easing,
-  FadeInUp,
-  useAnimatedProps,
-  useAnimatedStyle,
-  useSharedValue,
-  withDelay,
-  withSequence,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated';
-import Svg, { Circle, Defs, LinearGradient, Path, Polygon, Stop } from 'react-native-svg';
+import { Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Animated, { Easing, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Svg, { Defs, Mask, Path, Polygon } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { haptic } from '@/services/haptics';
-import { fonts } from '@/theme/typography';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
-const LIME = '#C6FF1A';
-const LIME_DEEP = '#6E9C00';
+// Brand colours sampled from the Timera logo artwork.
+const LIME = '#D1F907';
+const NEEDLE = '#FC9303';
+const BG = ['#AB0302', '#EB3A02', '#FC9902'] as const;
 
-// Mark geometry in a 300 × 190 viewBox (matches the Timera logo proportions).
-const VB_W = 300;
-const VB_H = 190;
-const CX = 150;
-const CY = 178;
-const R = 118;
-const STROKE = 15;
-const SPLIT = 82; // degrees — where the white arc hands over to lime
+// Logo geometry in the artwork's own pixel space (877 × 402, wordmark below y = 280).
+const VB_W = 877;
+const VB_H = 402;
+const CX = 446;
+const CY = 308;
+const R = 254;
+const A0 = 171.2; // left end of the dial arc (degrees)
+const A1 = 8.8; // right end
+const WORD_Y = 280;
+const WORD_H = 122;
+const NEEDLE_PIVOT = { x: 413.5, y: 263.5 };
+const NEEDLE_LEN = 175;
+const NEEDLE_ANGLE = 48; // final clockwise rotation from vertical
 
-const P = (deg: number, r = R) => {
+const pt = (deg: number, r: number) => {
   const a = (deg * Math.PI) / 180;
-  return { x: CX + r * Math.cos(a), y: CY - r * Math.sin(a) };
+  return `${(CX + r * Math.cos(a)).toFixed(1)},${(CY - r * Math.sin(a)).toFixed(1)}`;
 };
-const arc = (from: number, to: number) => {
-  const a = P(from);
-  const b = P(to);
-  return `M ${a.x} ${a.y} A ${R} ${R} 0 0 1 ${b.x} ${b.y}`;
-};
-const WHITE_LEN = (R * Math.PI * (180 - SPLIT)) / 180;
-const LIME_LEN = (R * Math.PI * SPLIT) / 180;
-const SIDE = P(52, R + 24);
 
-const LETTERS = ['T', 'I', 'M', 'E', 'R', 'A'];
-const MIN_SHOW_MS = 2500;
+/** Tapered dial: a thin tip on the left that thickens to full weight by the top. */
+const DIAL = (() => {
+  const outer: string[] = [];
+  const inner: string[] = [];
+  for (let k = 0; k <= 80; k++) {
+    const t = k / 80;
+    const deg = A0 - t * (A0 - A1);
+    const w = 8 + 24 * Math.min(1, t / 0.38) ** 0.8;
+    outer.push(pt(deg, R));
+    inner.unshift(pt(deg, R - w));
+  }
+  return `M${outer.join(' L')} L${inner.join(' L')} Z`;
+})();
+/** Centre line used to "draw" the dial through a mask. */
+const DIAL_PATH = `M${pt(A0, R - 15)} A${R - 15} ${R - 15} 0 0 1 ${pt(A1, R - 15)}`;
+const DIAL_LEN = ((R - 15) * Math.PI * (A0 - A1)) / 180;
+
+const MIN_SHOW_MS = 2600;
+const WORD = require('../../assets/brand/timera-word.png');
 
 interface Props {
   /** True once the app behind the intro is ready (fonts, stores). */
@@ -55,21 +60,25 @@ interface Props {
   onDone: () => void;
 }
 
-/** Animated Timera brand intro: the stopwatch draws itself, the needle swings in, the wordmark rises. */
+/**
+ * Timera brand intro on the logo's orange-red gradient: the lime stopwatch
+ * draws itself, the crown and pusher drop in, the orange needle swings to
+ * position, then the TIMERA wordmark wipes in with a light sweep.
+ */
 export function IntroSplash({ ready, onDone }: Props) {
-  const { width } = useWindowDimensions();
-  const W = Math.min(width * 0.68, 320);
+  const { width, height } = useWindowDimensions();
+  const W = Math.min(width * 0.78, 380);
   const s = W / VB_W;
-  const font = W / 4.4;
 
-  const white = useSharedValue(0);
-  const lime = useSharedValue(0);
+  const draw = useSharedValue(0);
   const crown = useSharedValue(0);
-  const side = useSharedValue(0);
-  const needle = useSharedValue(-115);
+  const pusher = useSharedValue(0);
+  const needle = useSharedValue(-70);
   const needleIn = useSharedValue(0);
+  const word = useSharedValue(0);
+  const shine = useSharedValue(0);
+  const glow = useSharedValue(0);
   const bar = useSharedValue(0);
-  const glint = useSharedValue(0);
   const exit = useSharedValue(0);
   const startedAt = useRef(0);
   const leaving = useRef(false);
@@ -77,28 +86,29 @@ export function IntroSplash({ ready, onDone }: Props) {
   useEffect(() => {
     startedAt.current = Date.now();
     const out = Easing.out(Easing.cubic);
-    white.value = withTiming(1, { duration: 650, easing: out });
-    crown.value = withDelay(330, withSpring(1, { damping: 11, stiffness: 160 }));
-    side.value = withDelay(560, withSpring(1, { damping: 9, stiffness: 220 }));
-    lime.value = withDelay(600, withTiming(1, { duration: 560, easing: out }));
-    needleIn.value = withDelay(880, withTiming(1, { duration: 160 }));
+    glow.value = withRepeat(withSequence(withTiming(1, { duration: 1400 }), withTiming(0.55, { duration: 1400 })), -1, true);
+    draw.value = withDelay(150, withTiming(1, { duration: 850, easing: Easing.inOut(Easing.cubic) }));
+    crown.value = withDelay(520, withSpring(1, { damping: 11, stiffness: 170 }));
+    pusher.value = withDelay(720, withSpring(1, { damping: 8, stiffness: 230 }));
+    needleIn.value = withDelay(820, withTiming(1, { duration: 140 }));
     needle.value = withDelay(
-      880,
-      withSpring(50, { damping: 8, stiffness: 120, mass: 0.8 }, (finished) => {
+      820,
+      withSpring(NEEDLE_ANGLE, { damping: 7, stiffness: 110, mass: 0.8 }, (finished) => {
         if (finished) scheduleOnRN(haptic.light);
       }),
     );
-    glint.value = withDelay(1250, withSequence(withTiming(1, { duration: 700, easing: Easing.inOut(Easing.quad) }), withTiming(0, { duration: 0 })));
-    bar.value = withDelay(1100, withTiming(0.85, { duration: 1100, easing: Easing.out(Easing.quad) }));
-  }, [white, lime, crown, side, needle, needleIn, bar, glint]);
+    word.value = withDelay(1050, withTiming(1, { duration: 620, easing: out }));
+    shine.value = withDelay(1700, withTiming(1, { duration: 750, easing: Easing.inOut(Easing.quad) }));
+    bar.value = withDelay(1100, withTiming(0.85, { duration: 1200, easing: Easing.out(Easing.quad) }));
+  }, [draw, crown, pusher, needle, needleIn, word, shine, glow, bar]);
 
   const leave = () => {
     if (leaving.current) return;
     leaving.current = true;
-    bar.value = withTiming(1, { duration: 220 });
+    bar.value = withTiming(1, { duration: 200 });
     exit.value = withDelay(
-      180,
-      withTiming(1, { duration: 420, easing: Easing.in(Easing.cubic) }, (finished) => {
+      160,
+      withTiming(1, { duration: 460, easing: Easing.in(Easing.cubic) }, (finished) => {
         if (finished) scheduleOnRN(onDone);
       }),
     );
@@ -113,76 +123,69 @@ export function IntroSplash({ ready, onDone }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
 
-  const whiteProps = useAnimatedProps(() => ({ strokeDashoffset: WHITE_LEN * (1 - white.value) }));
-  const limeProps = useAnimatedProps(() => ({ strokeDashoffset: LIME_LEN * (1 - lime.value) }));
-  // A bright glint that runs along the lime arc once it is drawn.
-  const glintProps = useAnimatedProps(() => {
-    const deg = SPLIT - glint.value * SPLIT;
-    const a = (deg * Math.PI) / 180;
-    return { cx: CX + R * Math.cos(a), cy: CY - R * Math.sin(a), opacity: glint.value > 0 && glint.value < 1 ? 0.9 : 0 };
-  });
-
-  const crownStyle = useAnimatedStyle(() => ({ opacity: crown.value, transform: [{ translateY: (1 - crown.value) * -22 * s }] }));
-  const sideStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, side.value), transform: [{ scale: side.value }, { rotate: '38deg' }] }));
+  const drawProps = useAnimatedProps(() => ({ strokeDashoffset: DIAL_LEN * (1 - draw.value) }));
+  const crownStyle = useAnimatedStyle(() => ({ opacity: crown.value, transform: [{ translateY: (1 - crown.value) * -40 * s }] }));
+  const pusherStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, pusher.value), transform: [{ scale: pusher.value }, { rotate: '38deg' }] }));
   const needleStyle = useAnimatedStyle(() => ({ opacity: needleIn.value, transform: [{ rotate: `${needle.value}deg` }] }));
+  const wordClip = useAnimatedStyle(() => ({ width: `${word.value * 100}%`, transform: [{ translateY: (1 - word.value) * 18 * s }] }));
+  const shineStyle = useAnimatedStyle(() => ({ opacity: shine.value > 0 && shine.value < 1 ? 0.55 : 0, transform: [{ translateX: -80 + shine.value * (W + 160) }, { skewX: '-20deg' }] }));
+  const glowStyle = useAnimatedStyle(() => ({ opacity: glow.value * 0.55, transform: [{ scale: 0.9 + glow.value * 0.15 }] }));
   const barStyle = useAnimatedStyle(() => ({ width: `${bar.value * 100}%` }));
-  const rootStyle = useAnimatedStyle(() => ({ opacity: 1 - exit.value, transform: [{ scale: 1 + exit.value * 0.08 }] }));
+  const rootStyle = useAnimatedStyle(() => ({ opacity: 1 - exit.value, transform: [{ scale: 1 + exit.value * 0.1 }] }));
 
-  const L = R * 0.72; // needle overlay half-size (in viewBox units)
+  const pivotX = NEEDLE_PIVOT.x * s;
+  const pivotY = NEEDLE_PIVOT.y * s;
+  const nBox = NEEDLE_LEN * 2 * s;
 
   return (
     <Animated.View style={[StyleSheet.absoluteFill, styles.root, rootStyle]}>
       <StatusBar style="light" />
+      <LinearGradient colors={BG} locations={[0, 0.5, 1]} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+      <Animated.View pointerEvents="none" style={[styles.glow, { width: width * 1.1, height: width * 1.1, borderRadius: width * 0.55, top: height / 2 - width * 0.62, left: -width * 0.05 }, glowStyle]} />
+
       <Pressable style={styles.center} onPress={leave} accessibilityLabel="Skip intro">
-        {/* ---- stopwatch mark ---- */}
         <View style={{ width: W, height: VB_H * s }}>
-          <Svg width={W} height={VB_H * s} viewBox={`0 0 ${VB_W} ${VB_H}`}>
+          {/* dial: tapered lime arc revealed by an animated stroke mask */}
+          <Svg width={W} height={WORD_Y * s} viewBox={`0 0 ${VB_W} ${WORD_Y}`} style={StyleSheet.absoluteFill}>
             <Defs>
-              <LinearGradient id="lime" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={LIME} />
-                <Stop offset="0.7" stopColor={LIME} />
-                <Stop offset="1" stopColor={LIME_DEEP} />
-              </LinearGradient>
+              <Mask id="dial-draw" maskUnits="userSpaceOnUse" x="0" y="0" width={VB_W} height={WORD_Y}>
+                <AnimatedPath d={DIAL_PATH} stroke="#FFFFFF" strokeWidth={70} fill="none" strokeDasharray={`${DIAL_LEN} ${DIAL_LEN}`} animatedProps={drawProps} />
+              </Mask>
             </Defs>
-            <AnimatedPath d={arc(180, SPLIT)} stroke="#FFFFFF" strokeWidth={STROKE} fill="none" strokeDasharray={`${WHITE_LEN} ${WHITE_LEN}`} animatedProps={whiteProps} />
-            <AnimatedPath d={arc(SPLIT, 0)} stroke="url(#lime)" strokeWidth={STROKE} fill="none" strokeDasharray={`${LIME_LEN} ${LIME_LEN}`} animatedProps={limeProps} />
-            <AnimatedCircle r={STROKE * 0.42} fill="#FFFFFF" animatedProps={glintProps} />
+            <Path d={DIAL} fill={LIME} mask="url(#dial-draw)" />
           </Svg>
 
-          {/* crown (button + stem) */}
-          <Animated.View style={[styles.abs, { left: (CX - 32) * s, top: (CY - R - 44) * s }, crownStyle]}>
-            <View style={{ width: 64 * s, height: 20 * s, borderRadius: 5 * s, backgroundColor: '#FFFFFF' }} />
-            <View style={{ width: 11 * s, height: 20 * s, marginLeft: 26.5 * s, backgroundColor: '#FFFFFF' }} />
+          {/* crown: button + stem */}
+          <Animated.View style={[styles.abs, { left: 396 * s, top: 0 }, crownStyle]}>
+            <View style={{ width: 116 * s, height: 36 * s, borderRadius: 9 * s, backgroundColor: LIME }} />
+            <View style={{ width: 34 * s, height: 24 * s, marginLeft: 40 * s, marginTop: -2 * s, backgroundColor: LIME }} />
           </Animated.View>
 
           {/* side pusher */}
-          <Animated.View style={[styles.abs, { left: (SIDE.x - 13) * s, top: (SIDE.y - 8) * s, width: 26 * s, height: 16 * s }, sideStyle]}>
-            <View style={{ flex: 1, borderRadius: 4 * s, backgroundColor: '#FFFFFF' }} />
+          <Animated.View style={[styles.abs, { left: 592 * s, top: 57 * s, width: 50 * s, height: 30 * s }, pusherStyle]}>
+            <View style={{ flex: 1, borderRadius: 7 * s, backgroundColor: LIME }} />
           </Animated.View>
 
-          {/* needle — rotates around the dial centre */}
-          <Animated.View style={[styles.abs, { left: (CX - L) * s, top: (CY - L) * s, width: 2 * L * s, height: 2 * L * s }, needleStyle]}>
-            <Svg width={2 * L * s} height={2 * L * s} viewBox={`${CX - L} ${CY - L} ${2 * L} ${2 * L}`}>
-              <Polygon
-                points={`${CX - R * 0.075},${CY - R * 0.1} ${CX + R * 0.075},${CY - R * 0.1} ${CX + R * 0.006},${CY - R * 0.7}`}
-                fill={LIME}
-              />
+          {/* needle: swings around its base */}
+          <Animated.View style={[styles.abs, { left: pivotX - nBox / 2, top: pivotY - nBox / 2, width: nBox, height: nBox }, needleStyle]}>
+            <Svg width={nBox} height={nBox} viewBox={`${-NEEDLE_LEN} ${-NEEDLE_LEN} ${NEEDLE_LEN * 2} ${NEEDLE_LEN * 2}`}>
+              <Polygon points={`-19,0 19,0 0,${-NEEDLE_LEN}`} fill={NEEDLE} />
             </Svg>
           </Animated.View>
-        </View>
 
-        {/* ---- wordmark ---- */}
-        <View style={[styles.word, { marginTop: 6 * s }]}>
-          {LETTERS.map((ch, i) => (
-            <Animated.View key={i} entering={FadeInUp.delay(1080 + i * 75).duration(420).easing(Easing.out(Easing.cubic))}>
-              <Text style={[styles.letter, { fontSize: font, lineHeight: font * 1.15, letterSpacing: font * 0.04 }]}>{ch}</Text>
-              {ch === 'E' && <View style={[styles.macron, { top: font * 0.03, left: font * 0.2, width: font * 0.42, height: font * 0.07 }]} />}
+          {/* wordmark: wipes in left → right, then a light sweep */}
+          <Animated.View style={[styles.abs, styles.wordClip, { top: WORD_Y * s, height: WORD_H * s }, wordClip]}>
+            <Image source={WORD} style={{ width: W, height: WORD_H * s }} resizeMode="stretch" />
+          </Animated.View>
+          <View style={[styles.abs, { top: WORD_Y * s, height: WORD_H * s, width: W, overflow: 'hidden' }]} pointerEvents="none">
+            <Animated.View style={[styles.shine, { height: WORD_H * s }, shineStyle]}>
+              <LinearGradient colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.9)', 'rgba(255,255,255,0)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
             </Animated.View>
-          ))}
+          </View>
         </View>
 
-        {/* ---- loading bar ---- */}
-        <View style={[styles.track, { width: W * 0.42, marginTop: 26 * s }]}>
+        {/* loading bar */}
+        <View style={[styles.track, { width: W * 0.38, marginTop: 44 * s + 24 }]}>
           <Animated.View style={[styles.fill, barStyle]} />
         </View>
       </Pressable>
@@ -191,12 +194,13 @@ export function IntroSplash({ ready, onDone }: Props) {
 }
 
 const styles = StyleSheet.create({
-  root: { backgroundColor: '#000000', zIndex: 1000 },
+  root: { backgroundColor: BG[1], zIndex: 1000 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   abs: { position: 'absolute' },
-  word: { flexDirection: 'row', alignItems: 'flex-end' },
-  letter: { fontFamily: fonts.brand, color: '#FFFFFF', paddingRight: 2 },
-  macron: { position: 'absolute', backgroundColor: '#FFFFFF', transform: [{ skewX: '-14deg' }] },
-  track: { height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.12)', overflow: 'hidden' },
-  fill: { height: '100%', borderRadius: 2, backgroundColor: LIME, shadowColor: LIME, shadowOpacity: 0.8, shadowRadius: 6 },
+  glow: { position: 'absolute', backgroundColor: 'rgba(255,190,60,0.35)' },
+  wordClip: { left: 0, overflow: 'hidden' },
+  shine: { position: 'absolute', top: 0, left: 0, width: 70 },
+  track: { height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.22)', overflow: 'hidden' },
+  fill: { height: '100%', borderRadius: 2, backgroundColor: LIME },
 });
+

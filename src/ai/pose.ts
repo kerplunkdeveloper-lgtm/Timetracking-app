@@ -157,3 +157,23 @@ export function unpackPose(s: { a: number; p: number[][] } | undefined): Pose | 
   if (!s || !Array.isArray(s.p)) return null;
   return { aspect: s.a || 0.75, pts: s.p.map(([x, y, v]) => ({ x, y, v })) };
 }
+
+/**
+ * Maps a pose (normalised to the camera frame) onto a view that shows the
+ * frame with "cover" scaling, so the skeleton lines up after cropping.
+ */
+export function toView(pose: Pose, viewW: number, viewH: number): Pose {
+  if (!viewW || !viewH) return pose;
+  const va = pose.aspect;
+  const ca = viewW / viewH;
+  if (Math.abs(va - ca) < 0.01) return pose;
+  if (va > ca) {
+    // frame is wider than the view: sides are cropped
+    const dispW = viewH * va;
+    const off = (dispW - viewW) / 2;
+    return { aspect: ca, pts: pose.pts.map((p) => ({ x: (p.x * dispW - off) / viewW, y: p.y, v: p.v })) };
+  }
+  const dispH = viewW / va;
+  const off = (dispH - viewH) / 2;
+  return { aspect: ca, pts: pose.pts.map((p) => ({ x: p.x, y: (p.y * dispH - off) / viewH, v: p.v })) };
+}
