@@ -57,6 +57,7 @@
     "@types/react": "~19.3.0",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~58.0.4",
+    "patch-package": "^8.0.1",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -66,7 +67,8 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
-    "generate:assets": "node scripts/generate-sounds.mjs && node scripts/generate-music.mjs"
+    "generate:assets": "node scripts/generate-sounds.mjs && node scripts/generate-music.mjs",
+    "postinstall": "patch-package"
   },
   "private": true
 }

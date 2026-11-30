@@ -71,10 +71,11 @@ export default function TimersScreen() {
     const go = () => {
       if (jumpedToWorkout) return;
       jumpedToWorkout = true;
-      if (useSettings.getState().appMode !== 'workout') return;
+      const mode = useSettings.getState().appMode;
+      if (mode === 'timers') return;
       requestAnimationFrame(() => {
         try {
-          router.navigate('/workout');
+          router.navigate(mode === 'walking' ? '/walking' : '/workout');
         } catch {}
       });
     };

@@ -91,7 +91,7 @@ export default function TrainingScreen() {
               <View style={[styles.tileIcon, { backgroundColor: alpha(t.color, 0.16) }]}>
                 <Ionicons name={t.icon as never} size={20} color={t.color} />
               </View>
-              <Text style={[styles.tileText, { color: c.text }]} numberOfLines={1}>{t.title}</Text>
+              <Text style={[styles.tileText, { color: c.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>{t.title}</Text>
             </PressableScale>
           </Animated.View>
         ))}

@@ -61,8 +61,7 @@ export default function AnalysisTab() {
   return (
     <Screen eyebrow="On-device · 33-point AI" title="AI Analysis">
       {/* mode chips */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 14 }} style={{ marginHorizontal: -20 }}>
-        <View style={{ width: 12 }} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 18, paddingBottom: 14 }} style={{ marginHorizontal: -18 }}>
         {MODES.map((m) => {
           const on = m.id === modeId;
           return (
@@ -72,7 +71,6 @@ export default function AnalysisTab() {
             </PressableScale>
           );
         })}
-        <View style={{ width: 12 }} />
       </ScrollView>
 
       {/* hero */}
@@ -133,7 +131,7 @@ export default function AnalysisTab() {
             <Card style={{ padding: 10, alignItems: 'center' }}>
               <Ionicons name={s.icon as never} size={16} color={GRADE_COLOR.good} />
               <Text style={[styles.statVal, { color: c.text }]}>{s.value}</Text>
-              <Text style={[styles.statLabel, { color: c.textMuted }]} numberOfLines={1}>{s.label}</Text>
+              <Text style={[styles.statLabel, { color: c.textMuted }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>{s.label}</Text>
             </Card>
           </Animated.View>
         ))}

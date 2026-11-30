@@ -33,28 +33,30 @@ export default function QuickScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + 12 }}>
-      <View style={{ paddingHorizontal: 18 }}>
-        <T variant="overline" muted style={{ marginBottom: 2 }}>Instant timers</T>
-        <T variant="display" style={{ marginBottom: 14 }}>Quick</T>
-        <Segmented
-          value={mode}
-          onChange={setMode}
-          options={[
-            { value: 'countdown', label: 'Countdown', icon: 'hourglass-outline' },
-            { value: 'stopwatch', label: 'Stopwatch', icon: 'stopwatch-outline' },
-          ]}
-        />
-      </View>
-      <View style={{ flex: 1 }}>
-        <Animated.View
-          style={[StyleSheet.absoluteFill, { paddingBottom: insets.bottom + 90 }, countdownStyle]}
-          pointerEvents={mode === 'countdown' ? 'auto' : 'none'}
-        >
-          <CountdownPanel />
-        </Animated.View>
-        <Animated.View style={[StyleSheet.absoluteFill, stopwatchStyle]} pointerEvents={mode === 'stopwatch' ? 'auto' : 'none'}>
-          <StopwatchPanel />
-        </Animated.View>
+      <View style={{ flex: 1, width: '100%', maxWidth: 680, alignSelf: 'center' }}>
+        <View style={{ paddingHorizontal: 18 }}>
+          <T variant="overline" muted style={{ marginBottom: 2 }}>Instant timers</T>
+          <T variant="display" style={{ marginBottom: 14 }}>Quick</T>
+          <Segmented
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: 'countdown', label: 'Countdown', icon: 'hourglass-outline' },
+              { value: 'stopwatch', label: 'Stopwatch', icon: 'stopwatch-outline' },
+            ]}
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Animated.View
+            style={[StyleSheet.absoluteFill, { paddingBottom: insets.bottom + 90 }, countdownStyle]}
+            pointerEvents={mode === 'countdown' ? 'auto' : 'none'}
+          >
+            <CountdownPanel />
+          </Animated.View>
+          <Animated.View style={[StyleSheet.absoluteFill, stopwatchStyle]} pointerEvents={mode === 'stopwatch' ? 'auto' : 'none'}>
+            <StopwatchPanel />
+          </Animated.View>
+        </View>
       </View>
     </View>
   );

@@ -1,4 +1,5 @@
 import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
 import type { ReactNode } from 'react';
 import { Platform, type RefreshControlProps, StyleSheet, View } from 'react-native';
 import Animated, { interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
@@ -20,8 +21,8 @@ interface Props {
 }
 
 /** Tab screen with a large title that collapses into a frosted compact header. */
-export function Screen({ title, eyebrow, right, children, bottomInset = 120 }: Props) {
-  const { c, dark } = useTheme();
+export function Screen({ title, eyebrow, right, children, bottomInset = 120, refreshControl }: Props) {
+  const { c, dark, accent } = useTheme();
   const insets = useSafeAreaInsets();
   const y = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler((e) => {
@@ -45,11 +46,28 @@ export function Screen({ title, eyebrow, right, children, bottomInset = 120 }: P
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <LinearGradient
+        pointerEvents="none"
+        colors={[alpha(accent.base, dark ? 0.11 : 0.06), 'transparent']}
+        start={{ x: 0.2, y: 0 }}
+        end={{ x: 0.5, y: 1 }}
+        style={[styles.ambientGlow, { height: headerH + 150 }]}
+      />
       <Animated.ScrollView
         onScroll={onScroll}
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingTop: headerH + 4, paddingBottom: insets.bottom + bottomInset, paddingHorizontal: 18 }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        refreshControl={refreshControl}
+        contentContainerStyle={{
+          paddingTop: headerH + 4,
+          paddingBottom: insets.bottom + bottomInset,
+          paddingHorizontal: 18,
+          width: '100%',
+          maxWidth: 680,
+          alignSelf: 'center',
+        }}
       >
         <Animated.View style={[styles.bigTitle, bigTitle]}>
           {eyebrow ? <T variant="overline" muted style={{ marginBottom: 4 }}>{eyebrow}</T> : null}
@@ -68,7 +86,9 @@ export function Screen({ title, eyebrow, right, children, bottomInset = 120 }: P
           <View style={[styles.hairline, { backgroundColor: c.border }]} />
         </Animated.View>
         <View style={styles.headerRow}>
-          <Animated.Text style={[styles.smallTitle, { color: c.text }, smallTitle]}>{title}</Animated.Text>
+          <Animated.Text numberOfLines={1} ellipsizeMode="tail" style={[styles.smallTitle, { color: c.text }, smallTitle]}>
+            {title}
+          </Animated.Text>
           <View style={styles.right}>{right}</View>
         </View>
       </View>
@@ -77,10 +97,11 @@ export function Screen({ title, eyebrow, right, children, bottomInset = 120 }: P
 }
 
 const styles = StyleSheet.create({
+  ambientGlow: { position: 'absolute', top: 0, left: 0, right: 0 },
   header: { position: 'absolute', top: 0, left: 0, right: 0 },
   hairline: { position: 'absolute', left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth },
-  headerRow: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 },
-  smallTitle: { fontFamily: fonts.semibold, fontSize: 17 },
+  headerRow: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, maxWidth: 680, width: '100%', alignSelf: 'center' },
+  smallTitle: { fontFamily: fonts.semibold, fontSize: 17, maxWidth: '56%' },
   right: { position: 'absolute', right: 18, flexDirection: 'row', gap: 10, alignItems: 'center' },
   bigTitle: { marginBottom: 18, transformOrigin: 'left' },
 });

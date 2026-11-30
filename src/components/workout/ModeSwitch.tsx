@@ -12,22 +12,28 @@ import { fonts } from '@/theme/typography';
 import { switchAppMode } from '../ModeTransition';
 
 const OPTIONS: { mode: AppMode; title: string; sub: string; icon: string }[] = [
-  { mode: 'timers', title: 'Timers', sub: 'Intervals & stopwatch', icon: 'timer' },
-  { mode: 'workout', title: 'Home Workout', sub: 'Plans & challenges', icon: 'barbell' },
+  { mode: 'timers', title: 'Timers', sub: 'Intervals & clock', icon: 'timer' },
+  { mode: 'workout', title: 'Workout', sub: 'Plans & AI form', icon: 'barbell' },
+  { mode: 'walking', title: 'Walking', sub: 'Steps & GPS', icon: 'footsteps' },
 ];
 
-/** Big two-card switch between the Timers app and the Home Workout app. */
+/** Three-way switch between Timers, Home Workout, and Walking Tracker. */
 export function ModeSwitch() {
   const { c, accent, dark } = useTheme();
   const mode = useSettings((s) => s.appMode);
   const width = useSharedValue(0);
-  const x = useSharedValue(mode === 'workout' ? 1 : 0);
+  const idx = OPTIONS.findIndex((o) => o.mode === mode);
+  const x = useSharedValue(Math.max(0, idx));
 
   useEffect(() => {
-    x.value = withSpring(mode === 'workout' ? 1 : 0, { damping: 18, stiffness: 190 });
-  }, [mode, x]);
+    x.value = withSpring(Math.max(0, idx), { damping: 18, stiffness: 190 });
+  }, [idx, x]);
 
-  const pill = useAnimatedStyle(() => ({ width: (width.value - 8) / 2, transform: [{ translateX: 4 + x.value * ((width.value - 8) / 2) }] }));
+  const pill = useAnimatedStyle(() => {
+    if (width.value <= 0) return { opacity: 0 };
+    const w = (width.value - 8) / OPTIONS.length;
+    return { opacity: 1, width: w, transform: [{ translateX: 4 + x.value * w }] };
+  });
 
   return (
     <View onLayout={(e) => (width.value = e.nativeEvent.layout.width)} style={[styles.wrap, { backgroundColor: c.surfaceAlt, borderColor: c.border }]}>
@@ -42,8 +48,8 @@ export function ModeSwitch() {
             <View style={[styles.icon, { backgroundColor: active ? 'rgba(255,255,255,0.22)' : alpha(accent.base, dark ? 0.16 : 0.12) }]}>
               <Ionicons name={o.icon as never} size={18} color={active ? accent.on : accent.base} />
             </View>
-            <Text style={[styles.title, { color: fg }]}>{o.title}</Text>
-            <Text style={[styles.sub, { color: active ? alpha(accent.on === '#FFFFFF' ? '#FFFFFF' : '#0B0B10', 0.75) : c.textMuted }]}>{o.sub}</Text>
+            <Text style={[styles.title, { color: fg }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>{o.title}</Text>
+            <Text style={[styles.sub, { color: active ? alpha(accent.on === '#FFFFFF' ? '#FFFFFF' : '#0B0B10', 0.75) : c.textMuted }]} numberOfLines={1}>{o.sub}</Text>
           </Pressable>
         );
       })}

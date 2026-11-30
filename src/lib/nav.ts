@@ -12,5 +12,6 @@ export function goBack() {
     router.back();
     return;
   }
-  router.replace(useSettings.getState().appMode === 'workout' ? '/workout' : '/');
+  const mode = useSettings.getState().appMode;
+  router.replace(mode === 'workout' ? '/workout' : mode === 'walking' ? '/walking' : '/');
 }

@@ -70,7 +70,7 @@ export const SOUND_DEFAULTS: SoundSettings = {
 
 type Actions = 'set' | 'patch' | 'resetSounds' | 'upsertReminder' | 'removeReminder';
 
-export type AppMode = 'timers' | 'workout';
+export type AppMode = 'timers' | 'workout' | 'walking';
 
 export interface SettingsState extends SoundSettings {
   themeMode: ThemeMode;

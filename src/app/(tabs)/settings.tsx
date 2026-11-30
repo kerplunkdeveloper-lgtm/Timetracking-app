@@ -21,6 +21,7 @@ import { useHistory } from '@/store/history';
 import { useProfile } from '@/store/profile';
 import { useSettings } from '@/store/settings';
 import { useTimers } from '@/store/timers';
+import { useWalking } from '@/store/walking';
 import { useWorkout } from '@/store/workout';
 import { alpha, APP_ACCENTS, appAccent } from '@/theme/palette';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -32,6 +33,8 @@ export default function SettingsScreen() {
   const appMode = useSettings((st) => st.appMode);
   const restSeconds = useWorkout((w) => w.restSeconds);
   const readySeconds = useWorkout((w) => w.readySeconds);
+  const dailyStepGoal = useWalking((w) => w.dailyGoal);
+  const strideCm = useWalking((w) => w.strideCm);
   const s = useSettings();
   const sessions = useHistory((h) => h.sessions);
   const nextReminder = s.reminders.filter((r) => r.enabled)[0];
@@ -75,6 +78,15 @@ export default function SettingsScreen() {
             <Row icon="nutrition" title="Diet plan" subtitle="Meals by health condition" onPress={() => router.push('/hw/diet')} />
             <Row icon="help-buoy" title="Help & FAQ" onPress={() => router.push('/hw/faq')} />
             <Row icon="refresh-circle" title="Retake setup quiz" subtitle="Change gender, goal or level" last onPress={() => router.push('/hw/setup')} />
+          </Card>
+        </Section>
+      )}
+
+      {appMode === 'walking' && (
+        <Section title="Walking Tracker">
+          <Card padded={false} style={{ paddingHorizontal: 16 }}>
+            <Row icon="footsteps" title="Daily step goal" subtitle="Steps per day" right={<Stepper value={dailyStepGoal} onChange={(v) => useWalking.getState().setDailyGoal(v)} min={1000} max={50000} step={500} />} />
+            <Row icon="resize" title="Stride length" subtitle="Centimeters per step" last right={<Stepper value={strideCm} onChange={(v) => useWalking.getState().setStrideCm(v)} min={40} max={120} step={2} suffix=" cm" />} />
           </Card>
         </Section>
       )}

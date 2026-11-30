@@ -1,11 +1,13 @@
 import { memo, useEffect, useMemo } from 'react';
-import Animated, { cancelAnimation, Easing, type SharedValue, useAnimatedProps, useDerivedValue, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+import { type ImageSourcePropType, View } from 'react-native';
+import Animated, { cancelAnimation, Easing, type SharedValue, useAnimatedProps, useAnimatedStyle, useDerivedValue, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, Ellipse, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { useWorkout } from '@/store/workout';
 import { alpha } from '@/theme/palette';
 import { useTheme } from '@/theme/ThemeProvider';
 import { type Exercise, poseFrames } from '@/workout/exercises';
+import { EXERCISE_ART } from '@/workout/exerciseArt';
 import { BODY, type Body, fills, type Gender, J, OPACITY, shapes } from '@/workout/figure';
 
 const APath = Animated.createAnimatedComponent(Path);
@@ -32,8 +34,28 @@ interface Props {
 export const ExerciseFigure = memo(function ExerciseFigure(props: Props) {
   const profileGender = useWorkout((s) => s.profile.gender);
   const g: Gender = props.gender ?? (profileGender === 'female' ? 'female' : 'male');
+  // Realistic artwork when it exists for this exercise + gender; otherwise the illustrated athlete.
+  const art = EXERCISE_ART[props.exercise.id]?.[g];
+  if (art) return <ArtFigure source={art} size={props.size} playing={props.playing !== false} />;
   return props.playing === false ? <StaticFigure {...props} g={g} /> : <AnimatedFigure {...props} g={g} />;
 });
+
+/** Realistic exercise image on its dark card, with a slow "breathing" motion while playing. */
+function ArtFigure({ source, size, playing }: { source: ImageSourcePropType; size: number; playing: boolean }) {
+  const t = useSharedValue(0);
+  useEffect(() => {
+    cancelAnimation(t);
+    t.value = 0;
+    if (playing) t.value = withRepeat(withTiming(1, { duration: 1600, easing: Easing.inOut(Easing.sin) }), -1, true);
+    return () => cancelAnimation(t);
+  }, [playing, t]);
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: 1 + t.value * 0.025 }, { translateY: -t.value * size * 0.008 }] }));
+  return (
+    <View style={{ width: size, height: size, borderRadius: size * 0.08, overflow: 'hidden', backgroundColor: '#000' }}>
+      <Animated.Image source={source} resizeMode="contain" style={[{ width: size, height: size }, style]} />
+    </View>
+  );
+}
 
 function Defs2({ id, b }: { id: string; b: Body }) {
   return (

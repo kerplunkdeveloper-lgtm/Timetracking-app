@@ -227,8 +227,9 @@ export function Segmented<V extends string>({
   const width = useSharedValue(0);
   const index = options.findIndex((o) => o.value === value);
   const pill = useAnimatedStyle(() => {
+    if (width.value <= 0) return { opacity: 0 };
     const w = width.value / options.length;
-    return { width: w - 6, transform: [{ translateX: withSpring(index * w + 3, { damping: 20, stiffness: 240 }) }] };
+    return { opacity: 1, width: w - 6, transform: [{ translateX: withSpring(index * w + 3, { damping: 20, stiffness: 240 }) }] };
   }, [index, options.length]);
   return (
     <View

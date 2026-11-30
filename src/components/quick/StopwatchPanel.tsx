@@ -49,6 +49,10 @@ export function StopwatchPanel() {
     return () => clearInterval(id);
   }, [running]);
 
+  useEffect(() => () => {
+    deactivateKeepAwake('bxc-stopwatch').catch(() => {});
+  }, []);
+
   const sweepFrom = (ms: number) => {
     const deg = ((ms % 60000) / 60000) * 360;
     cancelAnimation(angle);

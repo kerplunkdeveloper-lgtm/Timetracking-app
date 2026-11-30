@@ -37,6 +37,7 @@ export default function TabsLayout() {
         <Tabs.Screen name="discover" options={{ title: 'Discover' }} />
         <Tabs.Screen name="analysis" options={{ title: 'AI' }} />
         <Tabs.Screen name="report" options={{ title: 'Report' }} />
+        <Tabs.Screen name="walking" options={{ title: 'Walking' }} />
       </Tabs>
     </GlassProvider>
   );

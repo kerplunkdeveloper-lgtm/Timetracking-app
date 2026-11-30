@@ -16,6 +16,7 @@ const useModeTransition = create<{ target: AppMode | null }>(() => ({ target: nu
 const COPY: Record<AppMode, { title: string; sub: string; icon: string }> = {
   timers: { title: 'Timers', sub: 'Intervals · Quick · History', icon: 'timer' },
   workout: { title: 'Home Workout', sub: 'Plans · Challenges · Exercises', icon: 'barbell' },
+  walking: { title: 'Walking Tracker', sub: 'Steps · Distance · GPS · Health', icon: 'footsteps' },
 };
 
 /** Switches app mode behind a short branded transition and lands on that mode's home tab. */
@@ -25,7 +26,7 @@ export function switchAppMode(mode: AppMode) {
   useModeTransition.setState({ target: mode });
   setTimeout(() => {
     useSettings.getState().set('appMode', mode);
-    router.navigate(mode === 'workout' ? '/workout' : '/');
+    router.navigate(mode === 'workout' ? '/workout' : mode === 'walking' ? '/walking' : '/');
     // First time in Home Workout: run the personalisation quiz.
     if (mode === 'workout' && !useWorkout.getState().profile.onboarded) setTimeout(() => router.push('/hw/setup'), 450);
   }, 380);

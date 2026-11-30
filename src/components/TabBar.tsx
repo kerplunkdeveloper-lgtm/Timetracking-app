@@ -27,12 +27,14 @@ const ICONS: Record<string, [IconName, IconName]> = {
   discover: ['compass-outline', 'compass'],
   report: ['pulse-outline', 'pulse'],
   analysis: ['scan-outline', 'scan'],
+  walking: ['footsteps-outline', 'footsteps'],
 };
 
 /** Which tabs each app mode shows, in order. Settings is shared ("Me" in workout mode). */
 export const MODE_TABS: Record<AppMode, string[]> = {
   timers: ['index', 'quick', 'history', 'settings'],
   workout: ['workout', 'discover', 'analysis', 'report', 'settings'],
+  walking: ['walking', 'history', 'settings'],
 };
 
 /** Floating frosted-glass tab bar with a spring-animated selection pill. */
@@ -55,8 +57,9 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
 
   const n = visible.length;
   const pill = useAnimatedStyle(() => {
+    if (width.value <= 0) return { opacity: 0 };
     const w = (width.value - 12) / n;
-    return { width: w, transform: [{ translateX: 6 + index.value * w }] };
+    return { opacity: 1, width: w, transform: [{ translateX: 6 + index.value * w }] };
   });
 
   return (
@@ -111,7 +114,12 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
               }}
             >
               <TabIcon name={route.name === 'settings' && mode === 'workout' ? (focused ? 'person' : 'person-outline') : focused ? on : off} focused={focused} color={focused ? accent.base : c.textMuted} />
-              <Text style={[styles.label, { color: focused ? accent.base : c.textMuted, fontFamily: focused ? fonts.semibold : fonts.medium }]}>
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.82}
+                style={[styles.label, { color: focused ? accent.base : c.textMuted, fontFamily: focused ? fonts.semibold : fonts.medium }]}
+              >
                 {label}
               </Text>
             </Pressable>
@@ -143,6 +151,9 @@ const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
     height: 66,
+    width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
     borderRadius: 26,
     alignItems: 'center',
     shadowRadius: 28,
@@ -153,6 +164,6 @@ const styles = StyleSheet.create({
   pill: { position: 'absolute', left: 0, top: 7, bottom: 7, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
   edge: { borderWidth: 1 },
   edgeOuter: { borderWidth: StyleSheet.hairlineWidth },
-  item: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, height: '100%' },
+  item: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, height: '100%', paddingHorizontal: 2 },
   label: { fontSize: 11 },
 });
